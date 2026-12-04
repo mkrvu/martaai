@@ -1,4 +1,4 @@
-// Марта — сервер: вход риэлторов, админка, приём событий Telegram-бота (режим Secretary / Business).
+// Марта — сервер: вход через Telegram-бота, админка, приём событий бота (Secretary / Business).
 // Без внешних зависимостей: Node.js 20+, данные в JSON-файле.
 'use strict';
 const http = require('http');
@@ -12,6 +12,8 @@ const STATIC_DIR = process.env.STATIC_DIR || path.join(__dirname, '..');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://mkrvu.github.io').split(',').map(s => s.trim()).filter(Boolean);
 const SESSION_DAYS = 30;
+const LOGIN_TTL = 10 * 60e3;
+const TG_API = process.env.TG_API || 'https://api.telegram.org';
 
 /* ---------- хранилище ---------- */
 fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -26,29 +28,17 @@ function save() {
     fs.renameSync(tmp, DB_FILE);
   }, 200);
 }
+const norm = s => String(s || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').toLowerCase();
 
-/* ---------- пароли и сессии ---------- */
-function hashPass(pass, salt = crypto.randomBytes(16).toString('hex')) {
-  return { salt, hash: crypto.scryptSync(pass, salt, 64).toString('hex') };
-}
-function checkPass(u, pass) {
-  const h = crypto.scryptSync(pass, u.salt, 64);
-  return crypto.timingSafeEqual(h, Buffer.from(u.hash, 'hex'));
-}
-const normLogin = s => String(s || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').toLowerCase();
-const validLogin = s => /^[a-z][a-z0-9_]{3,31}$/.test(s);
+// первичная настройка из окружения (только при первом запуске)
+if (process.env.BOT_TOKEN && !db.settings.botToken) { db.settings.botToken = process.env.BOT_TOKEN.trim(); save(); }
+if (process.env.ADMIN && !db.settings.admins) { db.settings.admins = process.env.ADMIN.split(',').map(norm).filter(Boolean); save(); }
+db.settings.admins = db.settings.admins || [];
 
-// первый админ — из переменной окружения при первом запуске
-if (!db.users.some(u => u.role === 'admin') && process.env.ADMIN_PASSWORD) {
-  const login = normLogin(process.env.ADMIN_LOGIN || 'admin');
-  db.users.push({ login, name: 'Администратор', role: 'admin', ...hashPass(process.env.ADMIN_PASSWORD), created: Date.now() });
-  save();
-  console.log('Создан администратор:', login);
-}
-
-function newSession(login) {
+/* ---------- сессии ---------- */
+function newSession(uid) {
   const token = crypto.randomBytes(32).toString('hex');
-  db.sessions[token] = { login, exp: Date.now() + SESSION_DAYS * 864e5 };
+  db.sessions[token] = { uid, exp: Date.now() + SESSION_DAYS * 864e5 };
   save();
   return token;
 }
@@ -57,14 +47,16 @@ function auth(req) {
   if (!m) return null;
   const s = db.sessions[m[1]];
   if (!s || s.exp < Date.now()) { if (s) { delete db.sessions[m[1]]; save(); } return null; }
-  const u = db.users.find(x => x.login === s.login);
-  return u ? { user: u, token: m[1] } : null;
+  const u = db.users.find(x => x.id === s.uid);
+  if (!u || u.blocked) return null;
+  return { user: u, token: m[1] };
 }
+const dropSessions = uid => { for (const t in db.sessions) if (db.sessions[t].uid === uid) delete db.sessions[t]; };
 
 /* ---------- Telegram ---------- */
 const tgState = { bot: null, error: null, polling: false };
 async function tg(method, body, token = db.settings.botToken) {
-  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+  const r = await fetch(`${TG_API}/bot${token}/${method}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
     signal: AbortSignal.timeout(65000),
   });
@@ -72,8 +64,44 @@ async function tg(method, body, token = db.settings.botToken) {
   if (!j.ok) throw new Error(j.description || 'Telegram error');
   return j.result;
 }
-function connFor(login) {
-  return Object.values(db.connections).find(c => (c.username || '').toLowerCase() === login && c.is_enabled) || null;
+const connFor = u => Object.values(db.connections).find(c => c.user_id === u.id && c.is_enabled) || null;
+
+// вход: сайт получает одноразовый код, человек открывает t.me/бот?start=login_<код> и жмёт «Запустить»
+const logins = new Map(); // code -> { created, status: 'wait'|'ok'|'denied', token, uid }
+setInterval(() => { const t = Date.now(); for (const [k, v] of logins) if (t - v.created > LOGIN_TTL) logins.delete(k); }, 60e3).unref();
+
+function upsertUser(from) {
+  let u = db.users.find(x => x.id === from.id);
+  const username = (from.username || '').toLowerCase();
+  const name = [from.first_name, from.last_name].filter(Boolean).join(' ') || (username ? '@' + username : 'Без имени');
+  if (!u) {
+    u = { id: from.id, username, name, role: 'realtor', created: Date.now() };
+    db.users.push(u);
+  } else Object.assign(u, { username, name });
+  if (db.settings.admins.includes(username) || db.settings.admins.includes(String(from.id))) u.role = 'admin';
+  u.lastLogin = Date.now();
+  return u;
+}
+async function onPrivateMessage(m) {
+  const text = (m.text || '').trim(), from = m.from;
+  if (!from || from.is_bot) return;
+  const mm = text.match(/^\/start(?:@\w+)?\s+login_([A-Za-z0-9_-]{16,58})$/);
+  if (mm) {
+    const L = logins.get(mm[1]);
+    if (!L || Date.now() - L.created > LOGIN_TTL || L.status !== 'wait')
+      return tg('sendMessage', { chat_id: m.chat.id, text: 'Ссылка для входа устарела. Обновите страницу Марты и нажмите «Войти через Telegram» ещё раз.' });
+    const known = db.users.find(x => x.id === from.id);
+    if (known && known.blocked) {
+      L.status = 'denied';
+      return tg('sendMessage', { chat_id: m.chat.id, text: 'Доступ к Марте закрыт администратором.' });
+    }
+    const u = upsertUser(from);
+    L.status = 'ok'; L.uid = u.id; L.token = newSession(u.id);
+    save();
+    return tg('sendMessage', { chat_id: m.chat.id, text: `✅ Вы вошли в Марту${u.role === 'admin' ? ' как администратор' : ''}. Вернитесь в браузер — страница откроется сама.` });
+  }
+  if (/^\/start/.test(text))
+    return tg('sendMessage', { chat_id: m.chat.id, text: 'Привет! Я Марта — помогаю риэлторам подбирать квартиры и отправлять их клиентам.\n\nВойти в сервис: откройте сайт Марты и нажмите «Войти через Telegram».\n\nЧтобы я видела переписку с клиентами: Настройки → Telegram для бизнеса → Чат-боты → добавьте меня.' });
 }
 function onUpdate(u) {
   const bc = u.business_connection;
@@ -85,13 +113,14 @@ function onUpdate(u) {
     });
     return save();
   }
-  const m = u.business_message || u.edited_business_message;
-  if (m && db.connections[m.business_connection_id]) {
-    const c = db.connections[m.business_connection_id];
+  const bm = u.business_message || u.edited_business_message;
+  if (bm && db.connections[bm.business_connection_id]) {
+    const c = db.connections[bm.business_connection_id];
     if (!u.edited_business_message) c.msgs = (c.msgs || 0) + 1;
     c.lastMsg = Date.now();
     return save();
   }
+  if (u.message && u.message.chat && u.message.chat.type === 'private') onPrivateMessage(u.message).catch(e => console.error('reply', e.message));
 }
 async function poll() {
   if (tgState.polling) return;
@@ -99,7 +128,7 @@ async function poll() {
   while (db.settings.botToken) {
     try {
       const ups = await tg('getUpdates', { offset: db.offset || 0, timeout: 50,
-        allowed_updates: ['business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages'] });
+        allowed_updates: ['message', 'business_connection', 'business_message', 'edited_business_message', 'deleted_business_messages'] });
       for (const u of ups) { db.offset = u.update_id + 1; try { onUpdate(u); } catch (e) { console.error(e); } }
       if (ups.length) save();
       tgState.error = null;
@@ -112,23 +141,22 @@ async function poll() {
   tgState.polling = false;
 }
 async function startBot() {
-  if (!db.settings.botToken) return;
+  if (!db.settings.botToken) { tgState.error = 'Токен бота не задан'; return; }
   try {
     tgState.bot = await tg('getMe');
     await tg('deleteWebhook', {});
     tgState.error = null;
     poll();
-  } catch (e) { tgState.error = e.message; }
+  } catch (e) { tgState.error = e.message; setTimeout(startBot, 30e3); }
 }
 
 /* ---------- HTTP ---------- */
-const fails = new Map(); // защита от перебора паролей
-function limited(ip) {
-  const f = fails.get(ip);
-  return f && f.n >= 8 && Date.now() - f.t < 15 * 60e3;
+const hits = new Map(); // простое ограничение частоты запросов на вход
+function tooMany(ip, max = 30) {
+  const t = Date.now(), h = (hits.get(ip) || []).filter(x => t - x < 60e3);
+  h.push(t); hits.set(ip, h);
+  return h.length > max;
 }
-function fail(ip) { const f = fails.get(ip) || { n: 0, t: 0 }; f.n++; f.t = Date.now(); fails.set(ip, f); }
-
 function send(res, code, obj, req) {
   const h = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
   const o = req && req.headers.origin;
@@ -143,8 +171,8 @@ function body(req) {
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } });
   });
 }
-const pubUser = u => ({ login: u.login, name: u.name, role: u.role, created: u.created });
-const meOf = u => { const c = connFor(u.login); return { ...pubUser(u), telegram: c ? { connected: true, can_reply: c.can_reply, name: c.name, since: c.date } : { connected: false }, bot: tgState.bot ? '@' + tgState.bot.username : null }; };
+const pubUser = u => ({ id: u.id, login: u.username || 'id' + u.id, name: u.name, role: u.role, blocked: !!u.blocked, created: u.created, lastLogin: u.lastLogin });
+const meOf = u => { const c = connFor(u); return { ...pubUser(u), telegram: c ? { connected: true, can_reply: c.can_reply, since: c.date } : { connected: false }, bot: tgState.bot ? '@' + tgState.bot.username : null }; };
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 function serveStatic(req, res) {
@@ -171,12 +199,22 @@ http.createServer(async (req, res) => {
   try {
     if (p === '/api/health') return send(res, 200, { ok: true }, req);
 
-    if (p === '/api/login' && req.method === 'POST') {
-      if (limited(ip)) return send(res, 429, { error: 'Слишком много попыток. Подождите 15 минут' }, req);
-      const b = await body(req), login = normLogin(b.login), u = db.users.find(x => x.login === login);
-      if (!u || !b.password || !checkPass(u, String(b.password))) { fail(ip); return send(res, 401, { error: 'Неверный ник или пароль' }, req); }
-      fails.delete(ip);
-      return send(res, 200, { token: newSession(u.login), user: meOf(u) }, req);
+    // ---- вход через бота ----
+    if (p === '/api/auth/start' && req.method === 'POST') {
+      if (tooMany(ip, 20)) return send(res, 429, { error: 'Слишком часто. Подождите минуту' }, req);
+      if (!tgState.bot) return send(res, 503, { error: 'Бот ещё не запущен на сервере' }, req);
+      const code = crypto.randomBytes(18).toString('base64url');
+      logins.set(code, { created: Date.now(), status: 'wait' });
+      return send(res, 200, { code, bot: tgState.bot.username, url: `https://t.me/${tgState.bot.username}?start=login_${code}`, ttl: LOGIN_TTL }, req);
+    }
+    if (p === '/api/auth/poll') {
+      if (tooMany(ip, 120)) return send(res, 429, { error: 'Слишком часто' }, req);
+      const L = logins.get(url.searchParams.get('code') || '');
+      if (!L || Date.now() - L.created > LOGIN_TTL) return send(res, 200, { status: 'expired' }, req);
+      if (L.status !== 'ok') return send(res, 200, { status: L.status }, req);
+      logins.delete(url.searchParams.get('code'));
+      const u = db.users.find(x => x.id === L.uid);
+      return send(res, 200, { status: 'ok', token: L.token, user: meOf(u) }, req);
     }
 
     const a = auth(req);
@@ -184,46 +222,32 @@ http.createServer(async (req, res) => {
 
     if (p === '/api/logout' && req.method === 'POST') { delete db.sessions[a.token]; save(); return send(res, 200, { ok: true }, req); }
     if (p === '/api/me') return send(res, 200, meOf(a.user), req);
-    if (p === '/api/password' && req.method === 'POST') {
-      const b = await body(req);
-      if (!checkPass(a.user, String(b.old || ''))) return send(res, 400, { error: 'Текущий пароль неверный' }, req);
-      if (String(b.password || '').length < 8) return send(res, 400, { error: 'Пароль — минимум 8 символов' }, req);
-      Object.assign(a.user, hashPass(String(b.password))); save();
-      return send(res, 200, { ok: true }, req);
-    }
 
     // ---- админ ----
     if (a.user.role !== 'admin') return send(res, 403, { error: 'Только для администратора' }, req);
 
     if (p === '/api/admin/state') {
       return send(res, 200, {
-        users: db.users.map(u => ({ ...pubUser(u), telegram: !!connFor(u.login) })),
+        users: db.users.map(u => ({ ...pubUser(u), telegram: !!connFor(u) })).sort((x, y) => (y.lastLogin || 0) - (x.lastLogin || 0)),
         connections: Object.values(db.connections).sort((x, y) => (y.updated || 0) - (x.updated || 0)).map(c => ({
-          ...c, account: (db.users.find(u => u.login === (c.username || '').toLowerCase()) || {}).login || null })),
+          ...c, account: db.users.some(u => u.id === c.user_id) })),
         bot: { set: !!db.settings.botToken, username: tgState.bot ? tgState.bot.username : null, error: tgState.error, polling: tgState.polling },
       }, req);
     }
-    if (p === '/api/admin/users' && req.method === 'POST') {
-      const b = await body(req), login = normLogin(b.login), pass = String(b.password || '');
-      if (!validLogin(login)) return send(res, 400, { error: 'Ник Telegram: латиница, цифры и _, от 4 до 32 символов' }, req);
-      if (pass.length < 8) return send(res, 400, { error: 'Пароль — минимум 8 символов' }, req);
-      let u = db.users.find(x => x.login === login);
-      if (u && u.role === 'admin' && u !== a.user) return send(res, 400, { error: 'Этот ник занят администратором' }, req);
-      if (u) Object.assign(u, hashPass(pass), b.name ? { name: String(b.name).slice(0, 60) } : {});
-      else db.users.push(u = { login, name: String(b.name || '').slice(0, 60) || '@' + login, role: 'realtor', ...hashPass(pass), created: Date.now() });
-      for (const t in db.sessions) if (db.sessions[t].login === login && t !== a.token) delete db.sessions[t]; // новый пароль — выйти со старых устройств
-      save();
-      return send(res, 200, { user: pubUser(u) }, req);
-    }
-    const dm = p.match(/^\/api\/admin\/users\/([a-z0-9_]+)$/);
-    if (dm && req.method === 'DELETE') {
-      const u = db.users.find(x => x.login === dm[1]);
+    const um = p.match(/^\/api\/admin\/users\/(\d+)(?:\/(block|unblock|admin|realtor))?$/);
+    if (um) {
+      const u = db.users.find(x => x.id === +um[1]);
       if (!u) return send(res, 404, { error: 'Нет такого пользователя' }, req);
-      if (u.role === 'admin') return send(res, 400, { error: 'Администратора удалить нельзя' }, req);
-      db.users = db.users.filter(x => x !== u);
-      for (const t in db.sessions) if (db.sessions[t].login === u.login) delete db.sessions[t];
-      save();
-      return send(res, 200, { ok: true }, req);
+      if (u.id === a.user.id) return send(res, 400, { error: 'Нельзя менять собственный доступ' }, req);
+      if (req.method === 'DELETE') { db.users = db.users.filter(x => x !== u); dropSessions(u.id); save(); return send(res, 200, { ok: true }, req); }
+      if (req.method === 'POST') {
+        if (um[2] === 'block') { u.blocked = true; dropSessions(u.id); }
+        if (um[2] === 'unblock') u.blocked = false;
+        if (um[2] === 'admin') u.role = 'admin';
+        if (um[2] === 'realtor') u.role = 'realtor';
+        save();
+        return send(res, 200, { user: pubUser(u) }, req);
+      }
     }
     if (p === '/api/admin/bot' && req.method === 'POST') {
       const b = await body(req), token = String(b.token || '').trim();

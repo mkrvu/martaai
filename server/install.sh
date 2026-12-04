@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Установка и обновление сервера Марты на чистом Ubuntu 22.04/24.04.
-# Первый запуск:   curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | ADMIN_PASSWORD='пароль' bash
+# Первый запуск:   curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | BOT_TOKEN='токен из BotFather' ADMIN='@ваш_ник' bash
 # Обновление кода: curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | bash
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Запустите от root"; exit 1; }
@@ -30,12 +30,13 @@ mkdir -p "$DATA" && chown marta:marta "$DATA" && chmod 700 "$DATA"
 IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')
 DOMAIN=${DOMAIN:-$(echo "$IP" | tr . -).sslip.io}
 
-# пароль админа нужен только при первом запуске; хранится в базе в виде хэша
+# токен бота и ник админа нужны только при первом запуске — дальше они хранятся в базе
 ENVF=/etc/marta.env
-if [ -n "${ADMIN_PASSWORD:-}" ] && [ ! -f "$DATA/db.json" ]; then
-  umask 077; printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" > "$ENVF"
-else
-  umask 077; : > "$ENVF"
+umask 077; : > "$ENVF"
+if [ ! -f "$DATA/db.json" ]; then
+  [ -n "${BOT_TOKEN:-}" ] || { echo "Укажите BOT_TOKEN='токен из BotFather'"; exit 1; }
+  [ -n "${ADMIN:-}" ] || { echo "Укажите ADMIN='@ваш_ник_в_Telegram'"; exit 1; }
+  printf 'BOT_TOKEN=%s\nADMIN=%s\n' "$BOT_TOKEN" "$ADMIN" > "$ENVF"
 fi
 
 cat > /etc/systemd/system/marta.service <<EOF
@@ -82,7 +83,7 @@ systemctl daemon-reload
 systemctl enable -q marta caddy
 systemctl restart marta caddy
 sleep 3
-# пароль админа уже в базе (хэш) — убираем его из файла
+# токен и ник уже в базе — убираем их из файла
 if [ -f "$DATA/db.json" ]; then : > "$ENVF"; fi
 
 echo
