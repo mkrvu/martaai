@@ -486,7 +486,7 @@ function gen(n){const m={Анна:'Анны',Максим:'Максима',Ил�
 function dat(n){const m={Анна:'Анне',Максим:'Максиму',Илья:'Илье',Камила:'Камиле',София:'Софии',Элина:'Элине',Денис:'Денису',Карина:'Карине'};return m[n]||(/а$/.test(n)?n.slice(0,-1)+'е':/[бвгдзклмнпрстфхцчшщ]$/.test(n)?n+'у':n)}
 function status(c){if(c.typing)return'<span class="s typing">печатает…</span>';if(c.marta)return`<span class="s">ИИ-агент</span>`;return`<span class="s">${esc(c.status||(c.online?'в сети · Telegram':'был(а) недавно · Telegram'))}</span>`}
 function openChat(id){
- const c=C[id];openId=id;if(c.real&&c.unread)api('/api/chats/'+c.tid+'/read',{body:{}}).catch(()=>{});c.unread=0;c.mUnread=0;mode=!!c.marta;
+ const c=C[id];openId=id;try{sessionStorage.setItem('marta-chat',id)}catch(e){}if(c.real&&c.unread)api('/api/chats/'+c.tid+'/read',{body:{}}).catch(()=>{});c.unread=0;c.mUnread=0;mode=!!c.marta;
  $('#app').classList.add('chat');$('#hint')&&$('#hint').remove();
  const sugg=c.marta?`<div class="sugg">${['Сводка','По кому давно не было подборок?','Сколько клиентов в работе?'].map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>`:'';
  $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${av(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?'<span class="sp"></span>':`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
@@ -549,7 +549,7 @@ function bindInput(c){
  c.setMode=v=>{mode=v;$('#fld').classList.toggle('onm',mode);$('#mode').classList.toggle('show',mode);inp.placeholder=ph(c);draw();if(v)inp.focus()};
  $('#mx')&&$('#mx').addEventListener('click',()=>c.setMode(false));
  $('#hm')&&$('#hm').addEventListener('click',()=>martaMenu(c));
- $('#back').addEventListener('click',()=>{$('#app').classList.remove('chat');openId=null;renderList();if(innerWidth>=760)$('#pane').innerHTML=''});
+ $('#back').addEventListener('click',()=>{$('#app').classList.remove('chat');openId=null;sessionStorage.removeItem('marta-chat');renderList();if(innerWidth>=760)$('#pane').innerHTML=''});
  document.querySelectorAll('.sugg button').forEach(b=>b.addEventListener('click',()=>send(c,b.dataset.s)));
 }
 async function send(c,text){
@@ -867,7 +867,7 @@ function enterReal(){if(REAL)return;REAL=true;RV=null;
  $('#demoBtn')&&($('#demoBtn').hidden=true);openId=null;if(innerWidth>=760)$('#pane').innerHTML='';$('#app').classList.remove('chat');
  martaHello(!!(SES&&SES.user.telegram&&SES.user.telegram.connected));renderList();syncChats()}
 async function syncChats(){clearTimeout(rT);if(!REAL||!SES)return;
- try{const j=await api('/api/chats'+(RV!=null?'?v='+RV:''));if(!j.same){const first=RV==null;RV=j.v;if(first||j.connected!==REAL.conn){REAL={conn:j.connected};martaHello(j.connected)}applyChats(j.chats)}}catch(e){}
+ try{const j=await api('/api/chats'+(RV!=null?'?v='+RV:''));if(!j.same){const first=RV==null;RV=j.v;if(first||j.connected!==REAL.conn){REAL={conn:j.connected};martaHello(j.connected)}applyChats(j.chats);if(first)reopen()}}catch(e){}
  rT=setTimeout(syncChats,document.hidden?8000:2500)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&REAL)syncChats()});
 function applyChats(list){const GK=Object.keys(GR);
@@ -883,7 +883,7 @@ function applyChats(list){const GK=Object.keys(GR);
    for(const m of [...c.msgs])if(m.sid!=null&&m.sid>=min&&!ids.has(m.sid))removeMsg(id,m)}
   c.last=s.last;c.unread=id===openId?0:s.unread;if(id===openId&&s.unread)api('/api/chats/'+s.id+'/read',{body:{}}).catch(()=>{})}
  const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);renderList()}
-function afterLogin(){$('#auth').hidden=true;$('#hint')?.remove();clearTimeout(lgT);sessionStorage.removeItem('marta-demo');const adm=SES&&SES.user.role==='admin';document.querySelector('.tab[data-tab="admin"]').hidden=!adm;document.querySelector('.tab[data-tab="profile"] .pav').textContent=SES?iniOf(SES.user.name):'АГ';setTab(adm?'admin':'chats');enterReal()}
+function afterLogin(restore){$('#auth').hidden=true;$('#hint')?.remove();clearTimeout(lgT);sessionStorage.removeItem('marta-demo');const adm=SES&&SES.user.role==='admin';document.querySelector('.tab[data-tab="admin"]').hidden=!adm;document.querySelector('.tab[data-tab="profile"] .pav').textContent=SES?iniOf(SES.user.name):'АГ';const sv=restore&&sessionStorage.getItem('marta-tab');setTab(sv&&(sv!=='admin'||adm)?sv:adm?'admin':'chats');if(!restore)sessionStorage.removeItem('marta-chat');enterReal()}
 async function logout(){if(SES){api('/api/logout',{body:{}}).catch(()=>{});SES=null;saveSes()}sessionStorage.removeItem('marta-demo');if(REAL){location.reload();return}document.querySelector('.tab[data-tab="admin"]').hidden=true;setTab('chats');showAuth()}
 (()=>{const sv=$('#aAv');if(!sv)return;$('#aBlob').setAttribute('d',BLOB);const gz=sv.querySelector('.gz'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
  const look=()=>{if($('#auth').hidden)return setTimeout(look,2000);const P=[[0,0],[0,0],[-5,0],[5,0],[-4,-3],[4,-3],[-3,3],[3,3],[0,-3.5]],p=P[Math.floor(Math.random()*P.length)];gz.style.transform=`translate(${p[0]}px,${p[1]}px)`;setTimeout(look,900+Math.random()*2200)};
@@ -942,11 +942,12 @@ function renderProfile0(){const v=$('#vProfile');
   saveUI();applyUI();renderProfile()};
  $('#wallFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1400/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
    UI.custom=cv.toDataURL('image/jpeg',.82);UI.wall='custom';URL.revokeObjectURL(img.src);if(!saveUI())toast('Обои поставлены до перезагрузки страницы');applyUI();renderProfile()};img.src=URL.createObjectURL(f)}}
-function setTab(t){document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('sel',b.dataset.tab===t);b.setAttribute('aria-current',b.dataset.tab===t?'page':'false')});
+function setTab(t){try{sessionStorage.setItem('marta-tab',t)}catch(e){}document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('sel',b.dataset.tab===t);b.setAttribute('aria-current',b.dataset.tab===t?'page':'false')});
  $('#vChats').hidden=t!=='chats';$('#vProfile').hidden=t!=='profile';$('#vAdmin').hidden=t!=='admin';if(t==='admin')renderAdmin();if(t==='profile'){renderProfile();$('#hint')?.remove()}}
 document.querySelector('.tabbar').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab)});
 applyUI();tabBadge();
-if(SES){afterLogin();api('/api/me').then(u=>{SES.user=u;saveSes();if(!$('#vProfile').hidden)renderProfile()}).catch(()=>{})}else if(!sessionStorage.getItem('marta-demo'))showAuth();
+function reopen(){const id=sessionStorage.getItem('marta-chat');if(id&&C[id]&&$('#vChats')&&!$('#vChats').hidden)openChat(id)}
+if(SES){afterLogin(true);api('/api/me').then(u=>{SES.user=u;saveSes();if(!$('#vProfile').hidden)renderProfile()}).catch(()=>{})}else if(!sessionStorage.getItem('marta-demo'))showAuth();else{const sv=sessionStorage.getItem('marta-tab');if(sv&&sv!=='admin')setTab(sv);reopen()}
 
 /* ============ chat actions: swipe left or long-press ============ */
 let openRw=null,supClick=false;
