@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .app{position:fixed;inset:0;display:flex;overflow:hidden}
 /* list */
 .list{width:380px;flex:none;display:flex;flex-direction:column;border-right:.5px solid var(--sep);background:#000;position:relative}
-.lhead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}
+.lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
 .pill{background:#1c1c1e;border-radius:20px;padding:9px 15px;font-size:16px;font-weight:500;min-height:40px}
 .pill.demo{background:linear-gradient(135deg,#7c5cf0,#5b6cf2);display:flex;align-items:center;gap:6px}
 .round{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--blue)}
@@ -226,7 +226,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <div class="lhead">
       <button class="pill demo" id="demoBtn" aria-label="Демо-события">▶ Демо</button>
       <div class="ltitle">Чаты</div>
-      <button class="round" id="newBtn" aria-label="Новый клиент"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
+      <div class="rbtns"><button class="round rf" id="rfBtn" aria-label="Обновить страницу" title="Обновить страницу" onclick="location.reload()"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button><button class="round" id="newBtn" aria-label="Новый клиент"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button></div>
     </div>
     <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><input id="q" placeholder="Поиск клиента" autocomplete="off"></div>
     <div class="rows" id="rows"></div>
