@@ -76,7 +76,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .ql{font-size:12px;color:var(--sub);margin-bottom:5px}
 .qc{display:flex;flex-wrap:wrap;gap:6px}
 .qc button{font-size:13.5px;background:#2c2c2e;border-radius:14px;padding:6px 11px;min-height:32px}
-.qc button:hover{background:#3a3a3c}
+.qc button:hover{background:#3a3a3c}.qc button{-webkit-tap-highlight-color:transparent}.qc button:focus:not(:focus-visible){outline:none}.qc button.qon{background:#7c5cf0;color:#fff}.qc button.qon:hover{background:#8a6cf5}.qc button{transition:background .15s}
 .prev{min-height:30px}.err{color:#ff8a80;font-size:13.5px}
 .wb{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:-2px;flex:none;border-radius:50%;cursor:pointer}
 .wb::before{content:"";width:9px;height:9px;border-radius:50%;background:#a98bff;box-shadow:0 0 0 0 rgba(169,139,255,.7);animation:mpulse 1.8s ease-in-out infinite}
@@ -549,7 +549,7 @@ function watchEdit(c){
  const read=()=>{const{p}=parse(ta.value,P({rooms:RC.slice(),budget:0,districtFlex:false}));if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const p=read();pv.innerHTML=ta.value.trim()?`<div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`:''};
  ta.addEventListener('input',show);show();
- $('#wef').addEventListener('click',e=>{const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();ta.focus()}});
+ bindQ($('#wef'),ta,show);
  $('#wef').addEventListener('submit',e=>{e.preventDefault();const k=e.submitter&&e.submitter.dataset.k;
   if(k==='stop'){closeLayer();c.watch=false;push(c.id,msg({t:'sys',text:'Марта больше не следит за новыми объектами'}),{top:false});if(openId===c.id)openChat(c.id);else renderList();return}
   const p=read();if(!p.budget){pv.insertAdjacentHTML('beforeend','<div class="err" style="margin-top:6px">Укажите бюджет, например «до 45 000 ₽»</div>');return}
@@ -557,15 +557,22 @@ function watchEdit(c){
   if(k==='rerun'){if(openId!==c.id)openChat(c.id);push(c.id,msg({t:'note',text:'Подбор: '+c.reqText}));setTimeout(()=>startSearch(c,{title:'Пересчитываю подборку',cost:12}),350)}
   else toast('Сохранено. Новые объекты — по обновлённым требованиям')})}
 const QG=[['Комнаты',['гостинка','студия','1-комн.','евро-2','2-комн.','евро-3','3-комн.','евро-4','4-комн.']],['Район',['Вахитовский','Ново-Савиновский','Советский','Приволжский','Московский','Авиастроительный','Кировский','можно соседний район']],['Ещё',['у метро','с котом','с собакой','с ребёнком','пара','парковка','не первый этаж']]];
-const QC=()=>QG.map(g=>`<div><div class="ql">${g[0]}</div><div class="qc">${g[1].map(q=>`<button type="button" data-q="${q}">+ ${q}</button>`).join('')}</div></div>`).join('');
-function addQ(ta,q){ta.value=(ta.value.trim()?ta.value.trim().replace(/[.,]$/,'')+', ':'')+q}
+const QC=()=>QG.map(g=>`<div><div class="ql">${g[0]}</div><div class="qc">${g[1].map(q=>`<button type="button" data-q="${q}" aria-pressed="false">+ ${q}</button>`).join('')}</div></div>`).join('');
+const qRe=q=>new RegExp('(^|[\\s,;])'+q.replace(/\.$/,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\.?(?=$|[\\s,;])','i');
+function addQ(ta,q){const re=qRe(q),v=ta.value;
+ if(re.test(v)){ta.value=v.replace(re,'$1').replace(/\s*,\s*(,\s*)+/g,', ').replace(/^[\s,]+|[\s,]+$/g,'').replace(/\s{2,}/g,' ');return}
+ ta.value=(v.trim()?v.trim().replace(/[.,]$/,'')+', ':'')+q}
+function syncQ(form,ta){form.querySelectorAll('[data-q]').forEach(b=>{const on=qRe(b.dataset.q).test(ta.value);b.classList.toggle('qon',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'+ ')+b.dataset.q})}
+function bindQ(form,ta,show){
+ form.addEventListener('click',e=>{const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();syncQ(form,ta)}});
+ ta.addEventListener('input',()=>syncQ(form,ta));syncQ(form,ta)}
 function reqForm(c){
  dock(c,'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf"><div><label for="rq">Требования клиента — своими словами</label><textarea id="rq" rows="2" placeholder="Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка">${esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
  const ta=$('#rq'),pv=$('#rqp');
  const read=()=>{const base=P({rooms:RC.slice(),budget:0,districtFlex:false});const{p}=parse(ta.value,base);if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const v=ta.value.trim();if(!v){pv.innerHTML='';return}const p=read();pv.innerHTML=`<div style="font-size:12.5px;color:var(--sub);margin-bottom:5px">Марта поняла:</div><div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`};
- ta.addEventListener('input',show);show();setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},50);
- $('#rqf').addEventListener('click',e=>{const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();ta.focus()}});
+ ta.addEventListener('input',show);show();if(!matchMedia('(pointer:coarse)').matches)setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},50);
+ bindQ($('#rqf'),ta,show);
  $('#rqf').addEventListener('submit',e=>{e.preventDefault();const v=ta.value.trim();if(!v){ta.focus();return}const p=read();
   if(!p.budget){pv.insertAdjacentHTML('beforeend','<div class="err" style="margin-top:6px">Укажите бюджет, например «до 45 000 ₽»</div>');return}
   closeLayer();c.p=p;c.reqText=v;const was=c.watch;c.watch=true;
