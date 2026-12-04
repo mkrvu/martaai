@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Установка и обновление сервера Марты на чистом Ubuntu 22.04/24.04.
+# Первый запуск:   curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | ADMIN_PASSWORD='пароль' bash
+# Обновление кода: curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | bash
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Запустите от root"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+APP=/opt/marta
+DATA=/var/lib/marta
+
+echo "== Пакеты"
+apt-get update -qq
+apt-get install -y -qq curl git ca-certificates >/dev/null
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+  apt-get install -y -qq nodejs >/dev/null
+fi
+if ! command -v caddy >/dev/null; then
+  curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=$(dpkg --print-architecture)" -o /usr/local/bin/caddy
+  chmod +x /usr/local/bin/caddy
+fi
+
+echo "== Код"
+if [ -d "$APP/.git" ]; then git -C "$APP" fetch -q origin main && git -C "$APP" reset -q --hard origin/main
+else git clone -q https://github.com/mkrvu/martaai "$APP"; fi
+
+id marta >/dev/null 2>&1 || useradd --system --home "$DATA" --shell /usr/sbin/nologin marta
+mkdir -p "$DATA" && chown marta:marta "$DATA" && chmod 700 "$DATA"
+
+IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')
+DOMAIN=${DOMAIN:-$(echo "$IP" | tr . -).sslip.io}
+
+# пароль админа нужен только при первом запуске; хранится в базе в виде хэша
+ENVF=/etc/marta.env
+if [ -n "${ADMIN_PASSWORD:-}" ] && [ ! -f "$DATA/db.json" ]; then
+  umask 077; printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" > "$ENVF"
+else
+  umask 077; : > "$ENVF"
+fi
+
+cat > /etc/systemd/system/marta.service <<EOF
+[Unit]
+Description=Marta server
+After=network-online.target
+[Service]
+User=marta
+Environment=DATA_DIR=$DATA STATIC_DIR=$APP PORT=3000 ALLOWED_ORIGINS=https://mkrvu.github.io
+EnvironmentFile=-$ENVF
+ExecStart=/usr/bin/node $APP/server/server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=$DATA
+[Install]
+WantedBy=multi-user.target
+EOF
+
+mkdir -p /etc/caddy
+cat > /etc/caddy/Caddyfile <<EOF
+$DOMAIN {
+  encode gzip
+  reverse_proxy 127.0.0.1:3000
+}
+EOF
+cat > /etc/systemd/system/caddy.service <<'EOF'
+[Unit]
+Description=Caddy
+After=network-online.target
+[Service]
+ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+Environment=XDG_DATA_HOME=/var/lib/caddy XDG_CONFIG_HOME=/etc/caddy
+Restart=always
+[Install]
+WantedBy=multi-user.target
+EOF
+
+if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
+
+systemctl daemon-reload
+systemctl enable -q marta caddy
+systemctl restart marta caddy
+sleep 3
+# пароль админа уже в базе (хэш) — убираем его из файла
+if [ -f "$DATA/db.json" ]; then : > "$ENVF"; fi
+
+echo
+echo "Готово: https://$DOMAIN"
+curl -fsS --max-time 30 "https://$DOMAIN/api/health" >/dev/null && echo "HTTPS работает" || echo "Сертификат ещё выпускается — проверьте адрес через минуту"
