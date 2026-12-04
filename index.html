@@ -51,6 +51,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .walls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.wl{aspect-ratio:3/4;border-radius:10px;position:relative;overflow:hidden;font-size:12px;font-weight:500;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .wl.sel{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--blue)}.wl.gal{background:rgba(118,118,128,.24);flex-direction:column;justify-content:center;gap:4px;color:var(--blue);text-shadow:none;padding:0}
 .pf .pnote{color:var(--sub);font-size:12.5px;text-align:center;margin-top:22px}
+.rw{position:relative;overflow:hidden}.swa{position:absolute;top:0;right:0;bottom:0;display:flex}.swa button{width:76px;color:#fff;font-size:12.5px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.sw-p{background:#7c5cf0}.sw-d{background:#ff3b30}
+.row{transition:transform .25s cubic-bezier(.2,.9,.3,1);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.ctxh{display:flex;flex-direction:column;align-items:center;gap:2px}.ctxh .av{margin-bottom:4px}
 .row{display:flex;gap:11px;padding-left:10px;height:76px;align-items:center;cursor:pointer;position:relative;background:#000;width:100%;text-align:left}
 .row:hover{background:#0f0f10}.row.active{background:#1c1c1e}
 .row .meta{flex:1;height:100%;display:flex;flex-direction:column;justify-content:center;padding-right:12px;border-bottom:.5px solid var(--sep)}
@@ -179,7 +181,11 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .qrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:.5px solid var(--sep)}.qrow .ph{width:64px;height:48px;border-radius:8px;overflow:hidden;flex:none}.qrow .ph svg{width:100%;height:100%}
 .qrow .qi2{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13.5px}.qrow .qi2 b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qrow .qi2 small{color:var(--blue);font-variant-numeric:tabular-nums}
 .qhint{color:var(--sub);font-size:13px;line-height:18px;margin:6px 0 4px}.qbar .qt{cursor:pointer}.qbar .qt::after{content:" ›";color:var(--sub)}
-.cprof{text-align:center;padding:14px 0 6px}.cprof .av{margin:0 auto 8px}.cprof .lnk{color:var(--blue);font-size:14.5px;min-height:34px}
+.page{position:absolute;inset:0;z-index:6;background:#000;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1);display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(0,0,0,.35)}.page.in{transform:none}
+.page .pgb{flex:1;overflow-y:auto;padding:76px 16px 30px}.page h3{font-size:13px;font-weight:500;color:var(--sub);margin:20px 4px 7px}
+.cprof{text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}.cprof .av{margin:0 auto 8px}.cprof .cpn{font-size:24px;font-weight:600}.cprof .cps{color:var(--sub);font-size:15px}.cprof .lnk{color:var(--blue);font-size:15px;min-height:36px;margin-top:4px}
+.cpform{display:flex;gap:8px;align-items:center;padding:6px 6px 6px 14px}.cpform input{flex:1;min-width:0;background:none;border:0;color:inherit;font-size:16px;outline:none;height:38px}.cpform button{color:var(--blue);font-weight:600;font-size:15px;padding:0 10px;min-height:38px}
+.page .grp .hrow:last-child{border-bottom:0}html[data-theme=light] .page{background:#f2f2f7}
 .hrow{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:.5px solid var(--sep)}.hrow .ph{width:64px;height:48px;border-radius:8px;overflow:hidden;flex:none}.hrow .ph svg{width:100%;height:100%}.hrow div{flex:1;min-width:0;font-size:13.5px;display:flex;flex-direction:column}.hrow b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hrow small{color:var(--sub)}
 .clip{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--sub);border-radius:50%}.clip:hover{color:var(--blue)}
 .b.pimg{padding:3px;max-width:min(300px,70%);position:relative}.b.pimg img{display:block;width:100%;border-radius:15px 15px 4px 15px}.b.pimg .t{position:absolute;right:10px;bottom:8px;margin:0;background:rgba(0,0,0,.45);color:#fff;border-radius:9px;padding:1px 6px}
@@ -446,10 +452,12 @@ function renderList(){tabBadge();
   const right=c.busy?'<span class="ring"></span>':bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
   const tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.dbl}</span>`:'';
-  return`<button class="row ${id===openId?'active':''}" data-id="${id}">${av(c)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.watch?`<span class="wb" data-w="${id}" title="Марта следит за новыми объектами — изменить" aria-label="Марта следит за новыми объектами"></span>`:''}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button>`}).join('');
+  const sw=c.marta?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
+  return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${av(c)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.watch?`<span class="wb" data-w="${id}" title="Марта следит за новыми объектами — изменить" aria-label="Марта следит за новыми объектами"></span>`:''}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}}
 }
-$('#rows').addEventListener('click',e=>{const w=e.target.closest('[data-w]');if(w){e.stopPropagation();watchEdit(C[w.dataset.w]);return}const r=e.target.closest('.row');if(r)openChat(r.dataset.id)});
+$('#rows').addEventListener('click',e=>{if(supClick){supClick=false;return}const sb=e.target.closest('[data-sw]');if(sb){const c=C[sb.dataset.c];closeSwipe();sb.dataset.sw==='del'?askDelete(c):togglePause(c);return}
+ if(openRw){closeSwipe();return}const w=e.target.closest('[data-w]');if(w){e.stopPropagation();watchEdit(C[w.dataset.w]);return}const r=e.target.closest('.row');if(r)openChat(r.dataset.id)});
 $('#q').addEventListener('input',e=>{filter=e.target.value.trim().toLowerCase();renderList()});
 
 /* ============ chat ============ */
@@ -638,14 +646,14 @@ function martaMenu(c){
  $('#layer .dim').onclick=close;
  $('#layer .menu').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;close();const k=b.dataset.k;if(k==='find')(c.watch?watchEdit(c):reqForm(c));if(k==='incog')reqForm(c,true);if(k==='note')c.setMode(true);if(k==='pass')watchEdit(c)}}
 function watchEdit(c){
- dock(c,'Подбор · '+esc(c.name),`<div><form class="form" id="wef"><div><label for="we">Какие новые объекты присылать — своими словами</label><textarea id="we" rows="2">${esc(c.reqText||'')}</textarea><div class="prev" id="wep"></div></div>${QC()}<div class="btnrow"><button class="bigbtn" type="submit" data-k="save" style="background:#7c5cf0">Сохранить</button><button class="bigbtn g" type="submit" data-k="rerun">Сохранить и пересчитать</button></div><button class="linkred" type="submit" data-k="stop">Перестать следить</button></form></div>`);
+ dock(c,'Подбор · '+esc(c.name),`<div><form class="form" id="wef"><div><label for="we">Какие новые объекты присылать — своими словами</label><textarea id="we" rows="2">${esc(c.reqText||'')}</textarea><div class="prev" id="wep"></div></div>${QC()}<div class="btnrow"><button class="bigbtn" type="submit" data-k="save" style="background:#7c5cf0">Сохранить</button><button class="bigbtn g" type="submit" data-k="rerun">Сохранить и пересчитать</button></div><button class="linkred" type="submit" data-k="stop">Поставить Марту на паузу</button></form></div>`);
  const ta=$('#we'),pv=$('#wep');
  const read=()=>{const{p}=parse(ta.value,P({rooms:RC.slice(),budget:0,districtFlex:false}));if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const p=read();pv.innerHTML=ta.value.trim()?`<div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`:''};
  ta.addEventListener('input',show);show();
  bindQ($('#wef'),ta,show);
  $('#wef').addEventListener('submit',e=>{e.preventDefault();const k=e.submitter&&e.submitter.dataset.k;
-  if(k==='stop'){closeLayer();c.watch=false;push(c.id,msg({t:'sys',text:'Марта больше не следит за новыми объектами'}),{top:false});if(openId===c.id)openChat(c.id);else renderList();return}
+  if(k==='stop'){closeLayer();c.watch=false;push(c.id,msg({t:'sys',text:'Марта на паузе: новые квартиры не присылает, требования сохранены'}),{top:false});if(openId===c.id)openChat(c.id);else renderList();return}
   const p=read();if(!p.budget){pv.insertAdjacentHTML('beforeend','<div class="err" style="margin-top:6px">Укажите бюджет, например «до 45 000 ₽»</div>');return}
   closeLayer();c.p=p;c.reqText=ta.value.trim();refreshHead();renderList();
   if(k==='rerun'){if(openId!==c.id)openChat(c.id);push(c.id,msg({t:'note',text:'Подбор: '+c.reqText}));setTimeout(()=>startSearch(c,{title:'Пересчитываю подборку',cost:12}),350)}
@@ -683,15 +691,28 @@ function reqForm(c,incog){
 function clientProfile(c){
  const dateOf=m=>{let d='';for(const x of c.msgs){if(x.t==='date')d=x.text;if(x===m)return d}return d};
  const hist=c.msgs.filter(x=>x.t==='photo').reverse();
- panel('Профиль клиента',`<div class="bd"><div class="cprof"><span id="cpav">${av(c,96)}</span><button class="lnk" type="button" id="cpPh">${c.photo?'Изменить фото':'Добавить фото'}</button><input type="file" id="cpF" accept="image/*" hidden></div>
- <form class="form" id="cpf"><div><label for="cpn">Имя клиента</label><input id="cpn" value="${esc(c.name)}" autocomplete="off" maxlength="60"></div><button class="bigbtn" type="submit" style="background:#7c5cf0">Сохранить</button></form>
- <h3 style="font-size:13px;font-weight:500;color:var(--sub);margin:18px 0 4px">ОТПРАВЛЕННЫЕ КВАРТИРЫ · ${hist.length}</h3>
- ${hist.length?hist.map(m=>{const l=byId(m.lid);return`<div class="hrow"><div class="ph">${room(l.seed)}</div><div><b>${esc(l.title)}</b><span>${rub(l.price)} / мес</span><small>${esc(dateOf(m))}, ${m.time} · ${m.st===2?'доставлено':'отправляется'}</small></div></div>`}).join(''):'<div class="empty" style="padding:20px 0">Пока ничего не отправляли</div>'}</div>`);
+ $('#cpage')?.remove();
+ $('#pane').insertAdjacentHTML('beforeend',`<section class="page" id="cpage" aria-label="Профиль клиента"><div class="chead"><button class="back glass" id="cpBack" aria-label="Назад в чат"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><span></span><span class="sp"></span></div>
+ <div class="pgb"><div class="cprof"><span id="cpav">${av(c,104)}</span><b class="cpn">${esc(c.name)}</b><span class="cps">${esc(c.status||(c.online?'в сети · Telegram':'был(а) недавно · Telegram'))}</span><button class="lnk" type="button" id="cpPh">${c.photo?'Изменить фото':'Добавить фото'}</button><input type="file" id="cpF" accept="image/*" hidden></div>
+ <h3>ИМЯ КЛИЕНТА</h3><form class="grp cpform" id="cpf"><input id="cpn" value="${esc(c.name)}" autocomplete="off" maxlength="60" aria-label="Имя клиента"><button type="submit">Сохранить</button></form>
+ <h3>ОТПРАВЛЕННЫЕ КВАРТИРЫ · ${hist.length}</h3><div class="grp">${hist.length?hist.map(m=>{const l=byId(m.lid);return`<div class="hrow"><div class="ph">${room(l.seed)}</div><div><b>${esc(l.title)}</b><span>${rub(l.price)} / мес</span><small>${esc(dateOf(m))}, ${m.time} · ${m.st===2?'доставлено':'отправляется'}</small></div></div>`}).join(''):'<div class="empty" style="padding:16px 0">Пока ничего не отправляли</div>'}</div></div></section>`);
+ const pg=$('#cpage');requestAnimationFrame(()=>requestAnimationFrame(()=>pg.classList.add('in')));
+ const close=()=>{pg.classList.remove('in');pg.style.transform='';setTimeout(()=>pg.remove(),320)};
+ $('#cpBack').onclick=close;
+ // swipe from the left edge back to the chat (diagonals ignored)
+ let x0,y0,dx=0,lock=null,t0;
+ pg.addEventListener('touchstart',e=>{const t=e.touches[0];if(t.clientX-pg.getBoundingClientRect().left>32||e.touches.length>1){lock='no';return}x0=t.clientX;y0=t.clientY;dx=0;lock=null;t0=Date.now()},{passive:true});
+ pg.addEventListener('touchmove',e=>{if(lock==='no'||lock==='v')return;const t=e.touches[0],ddx=t.clientX-x0,ddy=t.clientY-y0;
+  if(!lock){if(Math.hypot(ddx,ddy)<10)return;lock=(ddx>0&&Math.abs(ddy)<=Math.abs(ddx)*.47)?'h':'v';if(lock!=='h')return;pg.style.transition='none'}
+  dx=Math.max(0,ddx);pg.style.transform=`translateX(${dx}px)`;e.preventDefault()},{passive:false});
+ const end=()=>{if(lock!=='h'){lock=null;return}lock=null;pg.style.transition='';const v=dx/Math.max(1,Date.now()-t0);if(dx>pg.offsetWidth*.33||(v>.45&&dx>40))close();else pg.style.transform=''};
+ pg.addEventListener('touchend',end);pg.addEventListener('touchcancel',end);
  $('#cpPh').onclick=()=>$('#cpF').click();
  $('#cpF').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,400/Math.min(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(img.src);
-  c.photo=cv.toDataURL('image/jpeg',.85);$('#cpav').innerHTML=av(c,96);$('#cpPh').textContent='Изменить фото';renderList();if(openId===c.id)$('#cap .avt').innerHTML=av(c,34)};img.src=URL.createObjectURL(f)};
- $('#cpf').addEventListener('submit',e=>{e.preventDefault();const n=$('#cpn').value.trim().replace(/\s+/g,' ');if(!n){$('#cpn').focus();return}
-  c.name=n;c.ini=n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();closeLayer();renderList();if(openId===c.id){$('#cap .n').textContent=n;$('#cap .avt').innerHTML=av(c,34);$('#inp').placeholder=ph(c)}toast('Имя сохранено')})}
+  c.photo=cv.toDataURL('image/jpeg',.85);$('#cpav').innerHTML=av(c,104);$('#cpPh').textContent='Изменить фото';renderList();if(openId===c.id)$('#cap .avt').innerHTML=av(c,34)};img.src=URL.createObjectURL(f)};
+ $('#cpf').addEventListener('submit',e=>{e.preventDefault();const n=$('#cpn').value.trim().replace(/\s+/g,' ');if(!n){$('#cpn').focus();return}$('#cpn').blur();
+  c.name=n;c.ini=n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();renderList();pg.querySelector('.cpn').textContent=n;$('#cpav').innerHTML=av(c,104);
+  if(openId===c.id){$('#cap .n').textContent=n;$('#cap .avt').innerHTML=av(c,34);$('#inp').placeholder=ph(c)}toast('Имя сохранено')})}
 /* ============ Marta Q&A ============ */
 function answer(q){q=q.toLowerCase();const cl=order.filter(id=>!C[id].marta);
  if(/давно|подбор/.test(q))return`Больше 5 дней без новых вариантов:<br>• <b>Камила Гарипова</b> — студия/1-комн. до 30 000 ₽ с собакой. Собственников с собаками мало, предлагаю расширить на соседние районы.<br>• <b>Денис Орлов</b> — отправляли варианты вчера, ответ ещё не дал.`;
@@ -719,15 +740,17 @@ function newListing(n=1){
    else{const main=rs.filter(q=>!q.comp),comp=rs.filter(q=>q.comp);push(x.id,msg({t:'res',title:'Новые квартиры',main,comp,nMain:main.length,nComp:comp.length,total:rs.length}));if(x.id!==openId)banner(x,`${rs.length} новые квартиры`)}}
   spend(hits.size)},1300)}
 function newClientForm(){
- panel('Новый клиент',`<div class="bd"><form class="form" id="ncf"><div><label for="ncn">Имя клиента</label><input id="ncn" value="Карина Ахметова" required></div><div><label for="nct">Первое сообщение клиента (как придёт из Telegram)</label><textarea id="nct" rows="4">Здравствуйте! Ищу студию или однушку до 32 000 ₽, лучше в центре, у метро. Я с собакой (корги), она очень спокойная.</textarea></div><button class="bigbtn" type="submit">Клиент пишет в Telegram</button><p style="color:var(--sub);font-size:13px;line-height:18px">Марта сама ничего не запускает. Чтобы подобрать квартиры, откройте чат и нажмите на Марту справа вверху.</p></form></div>`,()=>{});
- $('#ncf').addEventListener('submit',e=>{e.preventDefault();const n=$('#ncn').value.trim()||'Новый клиент',t=$('#nct').value.trim();if(!t)return;closeLayer();
+ panel('Новый клиент',`<div class="bd"><form class="form" id="ncf"><div><label for="ncn">Имя клиента</label><input id="ncn" placeholder="Например, Карина Ахметова" required autocomplete="off"></div><div><label for="nctg">Telegram — ник или номер телефона</label><input id="nctg" placeholder="@username или +7 900 000-00-00" autocomplete="off"></div><button class="bigbtn" type="submit" style="background:#7c5cf0">Добавить клиента</button></form></div>`,()=>{});
+ $('#ncf').addEventListener('submit',e=>{e.preventDefault();const n=$('#ncn').value.trim();if(!n){$('#ncn').focus();return}const tg=$('#nctg').value.trim();closeLayer();
   const id='c'+seq++,ini=n.split(/\s+/).map(s=>s[0]).join('').slice(0,2).toUpperCase();
-  addChat({id,ini,c:pick(Object.keys(GR)),name:n,online:true,replies:['Спасибо! Посмотрю и напишу 🙏','А когда можно посмотреть?']},true);
-  push(id,msg({t:'in',text:t}));banner(C[id],'новый клиент написал в Telegram',true);})}
+  addChat({id,ini,c:pick(Object.keys(GR)),name:n,status:(tg?tg+' · ':'')+'Telegram',replies:['Спасибо! Посмотрю и напишу 🙏','А когда можно посмотреть?']},true);renderList();openChat(id)})}
+function demoNewClient(){const id='c'+seq++;
+  addChat({id,ini:'КА',c:'orange',name:'Карина Ахметова',online:true,replies:['Спасибо! Посмотрю и напишу 🙏','А когда можно посмотреть?']},true);
+  push(id,msg({t:'in',text:'Здравствуйте! Ищу студию или однушку до 32 000 ₽, лучше в центре, у метро. Я с собакой (корги), она очень спокойная.'}));banner(C[id],'новый клиент написал в Telegram',true)}
 function clientWrites(){const c=C[openId];
  if(!c||c.marta){toast('Откройте чат клиента — он «напишет» туда');return}
  const lines=['А если чуть дороже — будут варианты?','Кстати, нам ещё нужна парковка','Можно и соседний район, если дешевле'];clientReply(c,pick(lines),1600)}
-$('#demoBtn').addEventListener('click',()=>{$('#hint')?.remove();sheet(`<div class="sg"><div class="h"><b>Демо-события</b>То, что в рабочей версии приходит из CRM и Telegram</div><button class="it" data-r="l">🏠 Новая квартира в CRM</button><button class="it" data-r="l3">🏘 Три новых квартиры в CRM</button><button class="it" data-r="c">✉️ Пишет новый клиент</button><button class="it" data-r="w">💬 Клиент отвечает в открытом чате</button><button class="it red" data-r="z">Начать демо заново</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r==='l')newListing(1);if(r==='l3')newListing(3);if(r==='c')newClientForm();if(r==='w')clientWrites();if(r==='z')location.reload()})});
+$('#demoBtn').addEventListener('click',()=>{$('#hint')?.remove();sheet(`<div class="sg"><div class="h"><b>Демо-события</b>То, что в рабочей версии приходит из CRM и Telegram</div><button class="it" data-r="l">🏠 Новая квартира в CRM</button><button class="it" data-r="l3">🏘 Три новых квартиры в CRM</button><button class="it" data-r="c">✉️ Пишет новый клиент</button><button class="it" data-r="w">💬 Клиент отвечает в открытом чате</button><button class="it red" data-r="z">Начать демо заново</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r==='l')newListing(1);if(r==='l3')newListing(3);if(r==='c')demoNewClient();if(r==='w')clientWrites();if(r==='z')location.reload()})});
 $('#newBtn').addEventListener('click',newClientForm);
 
 /* ============ overlays ============ */
@@ -777,9 +800,33 @@ function setTab(t){document.querySelectorAll('.tab').forEach(b=>{b.classList.tog
  $('#vChats').hidden=t!=='chats';$('#vProfile').hidden=t!=='profile';if(t==='profile'){renderProfile();$('#hint')?.remove()}}
 document.querySelector('.tabbar').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab)});
 applyUI();tabBadge();
+
+/* ============ chat actions: swipe left or long-press ============ */
+let openRw=null,supClick=false;
+function closeSwipe(){if(openRw){const r=openRw.querySelector('.row');r.style.transition='';r.style.transform='';openRw=null}}
+function togglePause(c){if(c.watch){c.watch=false;push(c.id,msg({t:'sys',text:'Марта на паузе: новые квартиры не присылает, требования сохранены'}),{top:false})}
+ else{c.watch=true;push(c.id,msg({t:'sys',text:'Марта снова следит за новыми квартирами'}),{top:false})}if(openId===c.id)openChat(c.id);else renderList()}
+function askDelete(c){sheet(`<div class="sg"><div class="h"><b>Удалить чат «${esc(c.name)}»?</b>Подборки, комментарии Марте и история отправок по этому клиенту тоже удалятся</div><button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r!=='del')return;
+ c.queue=[];delete C[c.id];order.splice(order.indexOf(c.id),1);if(openId===c.id){openId=null;$('#app').classList.remove('chat');$('#pane').innerHTML=''}renderList();toast('Чат удалён')})}
+function chatMenu(c){if(c.marta)return;closeSwipe();
+ sheet(`<div class="sg"><div class="h ctxh">${av(c,44)}<b>${esc(c.name)}</b>${c.watch?'Марта следит за новыми квартирами':c.p?'Марта на паузе':'Марта ещё не подбирала'}</div><button class="it" data-r="open">Открыть чат</button>${c.p?`<button class="it" data-r="pause">${c.watch?'Поставить Марту на паузу':'Снять Марту с паузы'}</button>`:''}<button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r==='open')openChat(c.id);if(r==='pause')togglePause(c);if(r==='del')askDelete(c)})}
+(()=>{const rows=$('#rows');let st=null;
+ rows.addEventListener('contextmenu',e=>{const rw=e.target.closest('.rw');if(!rw)return;e.preventDefault();chatMenu(C[rw.dataset.id])});
+ rows.addEventListener('touchstart',e=>{const rw=e.target.closest('.rw');if(!rw||e.touches.length>1){st=null;return}const t=e.touches[0];
+  if(openRw&&openRw!==rw)closeSwipe();
+  st={rw,row:rw.querySelector('.row'),x0:t.clientX,y0:t.clientY,lock:null,base:openRw===rw?-rw.querySelector('.swa')?.offsetWidth||0:0,off:0,
+   lp:setTimeout(()=>{if(st&&!st.lock){st.lock='lp';supClick=true;navigator.vibrate&&navigator.vibrate(12);chatMenu(C[rw.dataset.id])}},480)}},{passive:true});
+ rows.addEventListener('touchmove',e=>{if(!st||st.lock==='lp'||st.lock==='v')return;const t=e.touches[0],dx=t.clientX-st.x0,dy=t.clientY-st.y0;
+  if(!st.lock){if(Math.hypot(dx,dy)<9)return;clearTimeout(st.lp);const sa=st.rw.querySelector('.swa');
+   st.lock=(sa&&Math.abs(dy)<=Math.abs(dx)*.6&&(dx<0||st.base<0))?'h':'v';if(st.lock!=='h')return;st.w=sa.offsetWidth;st.row.style.transition='none'}
+  st.off=Math.max(-st.w-30,Math.min(0,st.base+dx));st.row.style.transform=`translateX(${st.off}px)`;e.preventDefault()},{passive:false});
+ const end=e=>{if(!st)return;clearTimeout(st.lp);if(st.lock==='lp'&&e.cancelable)e.preventDefault();if(st.lock==='h'){supClick=true;setTimeout(()=>supClick=false,350);st.row.style.transition='';
+   if(st.off<-st.w/2){st.row.style.transform=`translateX(${-st.w}px)`;openRw=st.rw}else{st.row.style.transform='';if(openRw===st.rw)openRw=null}}
+  else if(st.lock==='lp')setTimeout(()=>supClick=false,400);st=null};
+ rows.addEventListener('touchend',end,{passive:false});rows.addEventListener('touchcancel',end)})();
 /* swipe right to go back (mobile); diagonal gestures are ignored */
 (()=>{const pane=$('#pane');let x0,y0,t0,dx,lock=null;
- const noSwipe=el=>el.closest('.sugg,input,textarea,.dock');
+ const noSwipe=el=>el.closest('.sugg,input,textarea,.dock,.page');
  pane.addEventListener('touchstart',e=>{if(innerWidth>=760||!$('#app').classList.contains('chat')||e.touches.length>1||noSwipe(e.target)){lock='no';return}
   const t=e.touches[0];if(t.clientX>32){lock='no';return}// only from the left edge
   x0=t.clientX;y0=t.clientY;t0=Date.now();dx=0;lock=null},{passive:true});
