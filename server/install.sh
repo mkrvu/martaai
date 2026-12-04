@@ -135,7 +135,7 @@ if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/t
 systemctl daemon-reload
 systemctl enable -q marta caddy
 systemctl enable -q --now marta-update.timer
-if [ -f "$RELAYF" ]; then systemctl enable -q marta-relay; systemctl restart marta-relay; fi
+if [ -f "$RELAYF" ] && [ "${MODE:-}" != reverse ]; then systemctl enable -q marta-relay; systemctl restart marta-relay; fi
 systemctl restart marta caddy
 sleep 3
 # токен и ник уже в базе — убираем их из файла
@@ -143,7 +143,7 @@ if [ -f "$DATA/db.json" ]; then : > "$ENVF"; fi
 
 echo
 echo "Готово: https://$DOMAIN"
-if [ -f "$RELAYF" ]; then
+if [ -f "$RELAYF" ] && [ "${MODE:-}" != reverse ]; then
   echo
   echo "Туннель к Telegram идёт через $RELAY. Добавьте ОДНУ строку ниже в файл ~/.ssh/authorized_keys на том сервере"
   echo "(ключ сможет только пробрасывать соединение к api.telegram.org, больше ничего):"
