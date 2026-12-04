@@ -169,6 +169,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .panel .ph1{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:.5px solid var(--sep)}
 .panel .ph1 b{flex:1;font-size:17px}
 .panel .x{color:var(--blue);font-size:16px;min-height:40px}
+.dock{flex:none;height:min(52%,520px);min-height:260px;display:flex;flex-direction:column;background:#1c1c1e;border-top:.5px solid var(--sep);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.35);z-index:3;animation:dockup .28s cubic-bezier(.2,.9,.3,1)}
+.dock .dh{position:relative;display:flex;align-items:center;gap:8px;padding:12px 12px 8px 16px}.dock .dh b{flex:1;font-size:15.5px}
+.dock .grab{position:absolute;left:50%;top:5px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:#48484a}
+.dock .x{width:30px;height:30px;border-radius:50%;background:#2c2c2e;color:var(--sub);font-size:20px;line-height:1}
+.dock .dbd{flex:1;overflow-y:auto;padding:0 16px 14px}.dock .form textarea{min-height:64px}
+@keyframes dockup{from{transform:translateY(100%)}}
 .panel .bd{overflow-y:auto;padding:6px 16px 16px}
 .tabs{display:flex;background:#2c2c2e;border-radius:9px;padding:2px;margin:10px 16px 2px}
 .tabs button{flex:1;min-height:32px;border-radius:7px;font-size:14px;font-weight:500}
@@ -347,12 +353,12 @@ const C={},order=[];
 function addChat(c,top){c.msgs=c.msgs||[];c.unread=c.unread||0;C[c.id]=c;top?order.splice(1,0,c.id):order.push(c.id)}
 const P=(o)=>Object.assign({rooms:[1],budget:40000,pets:null,kids:0,people:1,districts:[],districtFlex:true,metroMax:0,parking:false,notFirst:false,complex:null,cheaper:false},o);
 const msg=o=>Object.assign({id:seq++,time:o.time||now()},o);
-addChat({id:'marta',marta:true,name:'Марта',pv:'Спросите о любом клиенте',time:'',msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:'09:00',html:`Доброе утро, Айгуль! Сводка на сегодня:<br>• <b>2 новых объекта</b> подошли Анне Морозовой<br>• новый клиент <b>Максим Лебедев</b> ещё без подборки<br>• у <b>Ильи Волкова</b> через месяц заканчивается договор`})]});
+addChat({id:'marta',marta:true,name:'Марта',pv:'Спросите о любом клиенте',time:'',msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:'09:00',html:`Доброе утро, Айгуль! Сводка на сегодня:<br>• <b>2 новых объекта</b> подошли Анне Морозовой<br>• новый клиент <b>Максим Лебедев</b> ещё без подборки`})]});
 const anna=P({rooms:[1],budget:40000,pets:'cat',metroMax:10,districts:['Ново-Савиновский']});
 const mA=match(anna,LA),mB=match(anna,LB);
 addChat({id:'anna',ini:'АМ',c:'pink',name:'Анна Морозова',online:true,p:anna,watch:true,reqText:'1-комн. до 40 000 ₽, с котом, у метро, Ново-Савиновский',unread:2,msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'in',text:'Здравствуйте! Ищу однушку до 40 000 ₽, у меня кот 🐈 Желательно рядом с метро, Ново-Савиновский',time:'10:12'}),msg({t:'out',text:'Добрый день, Анна! Пришлю варианты сегодня 👍',time:'10:14',st:2}),msg({t:'res',title:'Новые квартиры',main:[mA],comp:[mB],nMain:1,nComp:1,total:2,time:'10:24'})],script:'anna'});
 addChat({id:'maxim',ini:'МЛ',c:'violet',name:'Максим Лебедев',unread:1,msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'in',text:'Здравствуйте! Хочу снять двушку до 50 000 ₽ у метро. Жить буду с женой, животных нет.',time:'10:31'})],replies:['Супер, спасибо! Первый вариант нравится 🔥','А показ на этой неделе возможен?']});
-addChat({id:'ilya',ini:'ИВ',c:'blue',name:'Илья Волков',status:'договор найма до 04.01.2027',p:P({rooms:[1],budget:36000,districts:['Ново-Савиновский'],metroMax:10}),reqText:'1-комн. до 36 000 ₽, Ново-Савиновский, у метро',unread:1,msgs:[msg({t:'date',text:'4 февраля'}),msg({t:'photo',lid:LI.id,time:'17:40',st:2}),msg({t:'in',text:'Спасибо огромное, всё отлично! Буду вас рекомендовать 🙌',time:'18:02'}),msg({t:'out',text:'И вам спасибо за доверие!',time:'18:05',st:2}),msg({t:'date',text:'Сегодня'}),msg({t:'lease',time:'09:41'})],replies:['Добрый! Всё хорошо, но хотим переехать поближе к работе — поможете найти?']});
+addChat({id:'ilya',ini:'ИВ',c:'blue',name:'Илья Волков',p:P({rooms:[1],budget:36000,districts:['Ново-Савиновский'],metroMax:10}),reqText:'1-комн. до 36 000 ₽, Ново-Савиновский, у метро',msgs:[msg({t:'date',text:'4 февраля'}),msg({t:'photo',lid:LI.id,time:'17:40',st:2}),msg({t:'in',text:'Спасибо огромное, всё отлично! Буду вас рекомендовать 🙌',time:'18:02'}),msg({t:'out',text:'И вам спасибо за доверие!',time:'18:05',st:2})],replies:['Здравствуйте! Хотим переехать поближе к работе — поможете снова найти квартиру?']});
 addChat({id:'kamila',ini:'КГ',c:'cyan',name:'Камила Гарипова',unread:2,msgs:[msg({t:'date',text:'Вчера'}),msg({t:'in',text:'Здравствуйте! Нужна студия или однушка до 30 000, Московский район',time:'19:20'}),msg({t:'in',text:'А можно с небольшой собакой? Она спокойная 🐶',time:'19:21'})],replies:['Спасибо! А можно посмотреть завтра вечером?']});
 addChat({id:'sofia',ini:'СК',c:'green',name:'София Ким',msgs:[msg({t:'in',text:'Подходит! Когда можно посмотреть?',time:'08:50'}),msg({t:'out',text:'Показ завтра в 18:00, адрес: Сибгата Хакима, 40',time:'08:57',st:2})],replies:['Отлично, буду 👌']});
 addChat({id:'elina',ini:'ЭС',c:'orange',name:'Элина Сафина',msgs:[msg({t:'in',text:'Добрый вечер! Ищем 2-3 комнатную в Советском районе до 65 тыс, нас трое с ребёнком',time:'09:58'})],replies:['Спасибо, посмотрим с мужем вечером']});
@@ -360,7 +366,7 @@ addChat({id:'denis',ini:'ДО',c:'red',name:'Денис Орлов',msgs:[msg({t
 for(const id in C){const c=C[id],last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.time=last.time;c.pv=pvOf(last)}}
 
 function pvOf(m){if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text);
- const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?'нашла '+m.found+' квартир':'подбираю квартиры…');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='lease')return M+'договор найма заканчивается через месяц';if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
+ const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?'нашла '+m.found+' квартир':'подбираю квартиры…');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
 
 /* ============ list ============ */
 function renderList(){
@@ -412,7 +418,6 @@ function mHTML(c,m){
   kb=[{t:'Отправить '+dat(first(c)),a:'send',pr:1},{t:'Отклонить',a:'rej'}]}
  if(m.t==='search')body=`<div class="srch"><span class="blob ${m.done?'':'spin'}">${logo(30)}</span><div><b>${esc(m.done?m.doneTitle:m.title)}</b><div class="st" id="sc${m.id}">${m.done?`Проверено ${L.length.toLocaleString('ru-RU')} из ${L.length.toLocaleString('ru-RU')} объектов · ${m.secs} сек`:'Проверено 0 из '+L.length.toLocaleString('ru-RU')+' объектов'}</div></div></div><div class="prog"><i id="sp${m.id}" style="width:${m.done?100:0}%"></i></div><div class="chips" id="sh${m.id}">${(m.shown||[]).map(x=>`<span class="chip ${x[0]==='?'?'q':''}">${x[0]==='?'?esc(x.slice(1)):'✓ '+esc(x)}</span>`).join('')}</div>`;
  if(m.t==='res'){body=m.total?`<b>${esc(m.title||'Подборка готова')}</b> · ${m.total} ${plural(m.total,'квартира','квартиры','квартир')}`:`Подходящих квартир в базе нет. Ослабьте требования через комментарий — я пересчитаю.`;kb=m.total?[{t:'Открыть подборку',a:'all',pr:1}]:[];cols=1}
- if(m.t==='lease'){body=`Прошло 10 месяцев с заселения — договор найма заканчивается <b>04.01.2027</b>.<br>Узнайте у Ильи, как дела и собирается ли он продлевать. Отметьте ответ — это поможет точнее подбирать квартиры.`;kb=m.done?[]:[{t:'Продлевает',a:'l1'},{t:'Переезжает',a:'l2'},{t:'Снова ищет',a:'l3',pr:1}];cols=3}
  if(m.done&&m.t==='marta')kb=[];
  return`<div class="mrow" ${id}>${logo(32)}<div class="mcol"><div class="m"><div class="snd"><span class="n">Марта</span>${m.open?'':'<span class="only">🔒 видите только вы</span>'}</div>${body}${m.t==='search'?'':T()}</div>${kb.length?`<div class="kb" style="--c:${cols}">${kb.map(b=>`<button class="kbb ${b.pr?'pr':''}" data-a="${b.a}" ${b.dis?'disabled':''}>${esc(b.t)}</button>`).join('')}</div>`:''}</div></div>`}
 
@@ -488,8 +493,6 @@ $('#pane').addEventListener('click',async e=>{
  if(a==='start'){m.done=true;upd(c.id,m);startSearch(c,{title:'Ищу квартиры для '+gen(first(c)),cost:12})}
  if(a==='dismiss'){m.done=true;upd(c.id,m)}
  if(a.startsWith('apply:')){m.done=true;upd(c.id,m);parse(decodeURIComponent(a.slice(6)),c.p);refreshHead();startSearch(c,{title:'Пересчитываю подборку',cost:3})}
- if(a[0]==='l'&&a.length===2){m.done=true;upd(c.id,m);const t={l1:'Отмечено: продлевает на 11 мес. Марта напомнит 04.12.2027',l2:'Отмечено: переезжает. Марта предложит подбор, когда Илья напишет',l3:'Отмечено: снова в поиске'}[a];push(c.id,msg({t:'sys',text:t}));
-  if(a==='l3'){c.status='снова в поиске';refreshHead();await sleep(400);reqForm(c)}}
 });
 /* очередь отправки: одна квартира раз в 25–65 сек, чтобы для клиента это не выглядело как рассылка */
 const gap=()=>(25+Math.floor(rnd()*41))*1000;
@@ -536,7 +539,7 @@ function martaMenu(c){
  $('#layer .dim').onclick=close;
  $('#layer .menu').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;close();const k=b.dataset.k;if(k==='find')(c.watch?watchEdit(c):reqForm(c));if(k==='note')c.setMode(true);if(k==='pass')watchEdit(c)}}
 function watchEdit(c){
- panel('Марта следит · '+esc(c.name),`<div class="bd"><form class="form" id="wef"><div><label for="we">Какие новые объекты присылать — своими словами</label><textarea id="we" rows="4">${esc(c.reqText||'')}</textarea><div class="prev" id="wep"></div></div>${QC()}<div class="btnrow"><button class="bigbtn" type="submit" data-k="save" style="background:#7c5cf0">Сохранить</button><button class="bigbtn g" type="submit" data-k="rerun">Сохранить и пересчитать</button></div><button class="linkred" type="submit" data-k="stop">Перестать следить</button></form></div>`);
+ dock(c,'Подбор · '+esc(c.name),`<div><form class="form" id="wef"><div><label for="we">Какие новые объекты присылать — своими словами</label><textarea id="we" rows="2">${esc(c.reqText||'')}</textarea><div class="prev" id="wep"></div></div>${QC()}<div class="btnrow"><button class="bigbtn" type="submit" data-k="save" style="background:#7c5cf0">Сохранить</button><button class="bigbtn g" type="submit" data-k="rerun">Сохранить и пересчитать</button></div><button class="linkred" type="submit" data-k="stop">Перестать следить</button></form></div>`);
  const ta=$('#we'),pv=$('#wep');
  const read=()=>{const{p}=parse(ta.value,P({rooms:RC.slice(),budget:0,districtFlex:false}));if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const p=read();pv.innerHTML=ta.value.trim()?`<div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`:''};
@@ -552,7 +555,7 @@ const QG=[['Комнаты',['гостинка','студия','1-комн.','е
 const QC=()=>QG.map(g=>`<div><div class="ql">${g[0]}</div><div class="qc">${g[1].map(q=>`<button type="button" data-q="${q}">+ ${q}</button>`).join('')}</div></div>`).join('');
 function addQ(ta,q){ta.value=(ta.value.trim()?ta.value.trim().replace(/[.,]$/,'')+', ':'')+q}
 function reqForm(c){
- panel('Подбор для '+esc(gen(first(c))),`<div class="bd"><form class="form" id="rqf"><div><label for="rq">Требования клиента — своими словами</label><textarea id="rq" rows="4" placeholder="Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка">${esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
+ dock(c,'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf"><div><label for="rq">Требования клиента — своими словами</label><textarea id="rq" rows="2" placeholder="Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка">${esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
  const ta=$('#rq'),pv=$('#rqp');
  const read=()=>{const base=P({rooms:RC.slice(),budget:0,districtFlex:false});const{p}=parse(ta.value,base);if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const v=ta.value.trim();if(!v){pv.innerHTML='';return}const p=read();pv.innerHTML=`<div style="font-size:12.5px;color:var(--sub);margin-bottom:5px">Марта поняла:</div><div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`};
@@ -568,7 +571,7 @@ function reqForm(c){
 function answer(q){q=q.toLowerCase();const cl=order.filter(id=>!C[id].marta);
  if(/давно|подбор/.test(q))return`Больше 5 дней без новых вариантов:<br>• <b>Камила Гарипова</b> — студия/1-комн. до 30 000 ₽ с собакой. Собственников с собаками мало, предлагаю расширить на соседние районы.<br>• <b>Денис Орлов</b> — отправляли варианты вчера, ответ ещё не дал.`;
  if(/сколько|клиент/.test(q))return`В работе <b>${cl.length} клиентов</b>, по ${cl.filter(id=>C[id].msgs.some(m=>m.t==='res'||m.t==='lst')).length} есть подборки. На сопровождении — ${cl.filter(id=>C[id].watch).length}: по ним новые объекты из CRM проверяю сразу.`;
- if(/сводк|утр|что нового/.test(q))return`Сейчас:<br>• в базе ${L.length.toLocaleString('ru-RU')} объектов<br>• ${order.filter(id=>C[id].unread).length} чатов с непрочитанными<br>• у Ильи Волкова через месяц заканчивается договор`;
+ if(/сводк|утр|что нового/.test(q))return`Сейчас:<br>• в базе ${L.length.toLocaleString('ru-RU')} объектов<br>• ${order.filter(id=>C[id].unread).length} чатов с непрочитанными`;
  return'В демо я отвечаю на вопросы про сводку, подборки и клиентов. В рабочей версии — на любой вопрос по базе агентства.'}
 
 /* ============ demo events ============ */
@@ -598,7 +601,11 @@ $('#demoBtn').addEventListener('click',()=>{$('#hint')?.remove();sheet(`<div cla
 $('#newBtn').addEventListener('click',newClientForm);
 
 /* ============ overlays ============ */
-function closeLayer(){$('#layer').innerHTML=''}
+function closeLayer(){$('#layer').innerHTML='';closeDock()}
+function closeDock(){const d=$('#dock');if(!d)return;d.remove();const ib=$('#pane .inbar');if(ib)ib.style.display=''}
+function dock(c,title,html){if(openId!==c.id)openChat(c.id);closeLayer();const ib=$('#pane .inbar');ib.style.display='none';
+ ib.insertAdjacentHTML('beforebegin',`<div class="dock" id="dock" role="region" aria-label="${title}"><div class="dh"><span class="grab"></span>${logo(22)}<b>${title}</b><button class="x" type="button" aria-label="Закрыть">×</button></div><div class="dbd">${html}</div></div>`);
+ $('#dock .x').onclick=closeDock;const ms=$('#msgs');setTimeout(()=>ms.scrollTop=ms.scrollHeight,30)}
 function sheet(html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="sheet">${html}</div>`;$('#layer .dim').onclick=()=>{closeLayer();cb(null)};$('#layer .sheet').onclick=e=>{const b=e.target.closest('[data-r]');if(b)cb(b.dataset.r)}}
 function panel(title,html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="panel" role="dialog" aria-label="${title}"><div class="ph1"><b>${title}</b><button class="x">Готово</button></div><div class="inner" style="display:flex;flex-direction:column;overflow:hidden">${html}</div></div>`;const root=$('#layer .panel');$('#layer .dim').onclick=closeLayer;root.querySelector('.x').onclick=closeLayer;root.addEventListener('click',e=>cb&&cb(e,root))}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
