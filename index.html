@@ -803,7 +803,7 @@ const wallCss=k=>k==='custom'&&UI.custom?`url("${UI.custom}") center/cover no-re
 function applyUI(){const R=document.documentElement;R.dataset.theme=UI.theme;const a=ACC[UI.accent]||ACC.lilac;R.style.setProperty('--out1',a[1]);R.style.setProperty('--out2',a[2]);
  R.style.setProperty('--wall',wallCss(UI.wall));R.style.setProperty('--patop',UI.wall==='custom'&&UI.custom?0:UI.theme==='light'?.06:.07);
  document.querySelector('meta[name=theme-color]')?.setAttribute('content',UI.theme==='light'?'#ffffff':'#000000')}
-const BOT='@marta_realty_bot';
+const BOT='@martamirrorbot';
 function tgBlock(){const t=UI.tg||{};
  if(t.st===2)return`<div class="grp tgc"><div class="tgs ok"><span class="tgd"></span><div><b>Подключено</b><small>${esc(t.acc)} · Марта видит чаты с клиентами и отправляет квартиры от вашего имени</small></div></div><button class="tgb g" data-tg="off">Отключить</button></div>`;
  if(t.st===1)return`<div class="grp tgc"><div class="tgs"><span class="tgd w"></span><div><b>Осталось разрешить доступ</b><small>Аккаунт ${esc(t.acc)}</small></div></div><ol class="tgsteps"><li>Откройте Telegram → <b>Настройки</b> → <b>Telegram для бизнеса</b> → <b>Чат-боты</b></li><li>Введите <b>${BOT}</b> и нажмите «Добавить»</li><li>В доступе к чатам выберите клиентов или «Все личные чаты», включите «Отвечать на сообщения»</li></ol><small class="tgn">Нужен Telegram Premium — без него раздел «Telegram для бизнеса» недоступен</small><div class="tgr"><button class="tgb" data-tg="check">Проверить подключение</button><button class="tgb g" data-tg="edit">Изменить</button></div></div>`;
