@@ -2,6 +2,7 @@
 # Установка и обновление сервера Марты на чистом Ubuntu 22.04/24.04.
 # Первый запуск:   curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | BOT_TOKEN='токен из BotFather' ADMIN='@ваш_ник' bash
 # Обновление кода: curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/install.sh | bash
+# Telegram через свой зарубежный сервер: curl ... | RELAY='root@ip' bash
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Запустите от root"; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
@@ -10,7 +11,7 @@ DATA=/var/lib/marta
 
 echo "== Пакеты"
 apt-get update -qq
-apt-get install -y -qq curl git ca-certificates >/dev/null
+apt-get install -y -qq curl git ca-certificates openssh-client >/dev/null
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
   apt-get install -y -qq nodejs >/dev/null
@@ -39,13 +40,38 @@ if [ ! -f "$DATA/db.json" ]; then
   printf 'BOT_TOKEN=%s\nADMIN=%s\n' "$BOT_TOKEN" "$ADMIN" > "$ENVF"
 fi
 
+# связь с Telegram через свой зарубежный сервер (SSH-туннель), если из этого дата-центра Telegram недоступен.
+# Включить: ... | RELAY='root@ip-зарубежного-сервера' bash   (порт SSH, если не 22: RELAY_PORT=2222)
+RELAYF=/etc/marta.relay
+if [ -n "${RELAY:-}" ]; then printf 'RELAY=%s\nRELAY_PORT=%s\n' "$RELAY" "${RELAY_PORT:-22}" > "$RELAYF"; fi
+TGENV=""
+if [ -f "$RELAYF" ]; then
+  . "$RELAYF"
+  KEY=/root/.ssh/marta_relay
+  mkdir -p /root/.ssh && chmod 700 /root/.ssh
+  [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C marta-relay -f "$KEY"
+  grep -q 'api.telegram.org' /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+  cat > /etc/systemd/system/marta-relay.service <<EOF
+[Unit]
+Description=Marta tunnel to Telegram via $RELAY
+After=network-online.target
+[Service]
+ExecStart=/usr/bin/ssh -N -i $KEY -p $RELAY_PORT -o BatchMode=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new -L 127.0.0.1:8443:api.telegram.org:443 $RELAY
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+EOF
+  TGENV=" TG_API=https://api.telegram.org:8443"
+fi
+
 cat > /etc/systemd/system/marta.service <<EOF
 [Unit]
 Description=Marta server
 After=network-online.target
 [Service]
 User=marta
-Environment=DATA_DIR=$DATA STATIC_DIR=$APP PORT=3000 ALLOWED_ORIGINS=https://mkrvu.github.io
+Environment=DATA_DIR=$DATA STATIC_DIR=$APP PORT=3000 ALLOWED_ORIGINS=https://mkrvu.github.io$TGENV
 EnvironmentFile=-$ENVF
 ExecStart=/usr/bin/node $APP/server/server.js
 Restart=always
@@ -109,6 +135,7 @@ if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/t
 systemctl daemon-reload
 systemctl enable -q marta caddy
 systemctl enable -q --now marta-update.timer
+if [ -f "$RELAYF" ]; then systemctl enable -q marta-relay; systemctl restart marta-relay; fi
 systemctl restart marta caddy
 sleep 3
 # токен и ник уже в базе — убираем их из файла
@@ -116,4 +143,13 @@ if [ -f "$DATA/db.json" ]; then : > "$ENVF"; fi
 
 echo
 echo "Готово: https://$DOMAIN"
+if [ -f "$RELAYF" ]; then
+  echo
+  echo "Туннель к Telegram идёт через $RELAY. Добавьте ОДНУ строку ниже в файл ~/.ssh/authorized_keys на том сервере"
+  echo "(ключ сможет только пробрасывать соединение к api.telegram.org, больше ничего):"
+  echo
+  echo "restrict,port-forwarding,permitopen=\"api.telegram.org:443\" $(cat /root/.ssh/marta_relay.pub)"
+  echo
+  echo "Через 10–20 секунд после этого бот подключится сам."
+fi
 curl -fsS --max-time 30 "https://$DOMAIN/api/health" >/dev/null && echo "HTTPS работает" || echo "Сертификат ещё выпускается — проверьте адрес через минуту"
