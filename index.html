@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Марта — демо</title>
 <style>
 /*
@@ -614,6 +614,13 @@ function dock(c,title,html){if(openId!==c.id)openChat(c.id);closeLayer();const i
 function sheet(html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="sheet">${html}</div>`;$('#layer .dim').onclick=()=>{closeLayer();cb(null)};$('#layer .sheet').onclick=e=>{const b=e.target.closest('[data-r]');if(b)cb(b.dataset.r)}}
 function panel(title,html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="panel" role="dialog" aria-label="${title}"><div class="ph1"><b>${title}</b><button class="x">Готово</button></div><div class="inner" style="display:flex;flex-direction:column;overflow:hidden">${html}</div></div>`;const root=$('#layer .panel');$('#layer .dim').onclick=closeLayer;root.querySelector('.x').onclick=closeLayer;root.addEventListener('click',e=>cb&&cb(e,root))}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
+/* keep the chat header on screen when the keyboard opens (iOS scrolls the page instead of resizing it) */
+(()=>{const vv=window.visualViewport;if(!vv)return;const app=$('#app');
+ const fit=()=>{const ms=$('#msgs'),atBottom=ms&&ms.scrollHeight-ms.scrollTop-ms.clientHeight<40;
+  app.style.height=vv.height+'px';app.style.bottom='auto';app.style.transform=`translateY(${vv.offsetTop}px)`;
+  if(atBottom)ms.scrollTop=ms.scrollHeight};
+ vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()})();
+document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewport)window.scrollTo(0,0)},50));
 /* swipe right to go back (mobile); diagonal gestures are ignored */
 (()=>{const pane=$('#pane');let x0,y0,t0,dx,lock=null;
  const noSwipe=el=>el.closest('.sugg,input,textarea,.dock');
