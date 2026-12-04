@@ -810,7 +810,7 @@ function applyUI(){const R=document.documentElement;R.dataset.theme=UI.theme;con
  document.querySelector('meta[name=theme-color]')?.setAttribute('content',UI.theme==='light'?'#ffffff':'#000000')}
 const BOT='@martamirrorbot';
 /* ============ вход и сервер ============ */
-const MARTA_SERVER='';// адрес сервера, например https://1-2-3-4.sslip.io — заполняется после запуска сервера
+const MARTA_SERVER='https://31-130-133-72.sslip.io';// адрес сервера, например https://1-2-3-4.sslip.io — заполняется после запуска сервера
 const API=/\.sslip\.io$|^(127\.0\.0\.1|localhost)$/.test(location.hostname)?'':(MARTA_SERVER||null);
 let SES=null;try{SES=JSON.parse(localStorage.getItem('marta-ses')||'null')}catch(e){}
 const saveSes=()=>SES?localStorage.setItem('marta-ses',JSON.stringify(SES)):localStorage.removeItem('marta-ses');
