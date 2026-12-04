@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="theme-color" content="#000000">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Марта — демо</title>
 <style>
 /*
@@ -285,7 +285,7 @@ html[data-theme=light] .tabs{background:#e9e9ee}html[data-theme=light] .tabs but
 html[data-theme=light] .prog{background:rgba(0,0,0,.08)}html[data-theme=light] .mini{border-color:rgba(0,0,0,.08)}html[data-theme=light] .ring{border-color:#e0d8ff;border-top-color:var(--marta)}html[data-theme=light] .pct.g{color:#1f9d4a}
 html[data-theme=light] .tab{color:#000}html[data-theme=light] .tab.sel{background:rgba(0,0,0,.06);color:var(--blue)}html[data-theme=light] .tab .tb{border-color:#fff}
 html[data-theme=light] .menu .mh{background:rgba(124,92,240,.1)}
-</style>
+html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}button,a,[role=button],.row,.tab{touch-action:manipulation}#rqf .bigbtn:disabled{background:#3a3a3c!important;color:#8e8e93;cursor:default}html[data-theme=light] #rqf .bigbtn:disabled{background:#e5e5ea!important;color:#8e8e93}</style>
 </head>
 <body>
 <div class="app" id="app">
@@ -673,13 +673,15 @@ function bindQ(form,ta,show){
  form.addEventListener('click',e=>{const bb=e.target.closest('[data-bud]');if(bb){setBud(ta,+bb.dataset.bud);show();syncQ(form,ta);return}const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();syncQ(form,ta)}});
  ta.addEventListener('input',()=>syncQ(form,ta));syncQ(form,ta)}
 function reqForm(c,incog){
- dock(c,incog?'Инкогнито-подбор':'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf">${incog?'<div class="incn">Разовый подбор: Марта не запомнит эти требования, не привяжет их к клиенту и не будет по ним следить. Основной подбор не изменится.</div>':''}<div><label for="rq">${incog?'Что ищем — своими словами':'Требования клиента — своими словами'}</label><textarea id="rq" rows="2" placeholder="${incog?'Например: для дочери, студия в ЖК «Мой ритм» до 35 000 ₽':'Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка'}">${incog?'':esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
+ dock(c,incog?'Инкогнито-подбор':'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf">${incog?'<div class="incn">Разовый подбор: Марта не запомнит эти требования, не привяжет их к клиенту и не будет по ним следить. Основной подбор не изменится.</div>':''}<div><label for="rq">${incog?'Что ищем — своими словами':'Требования клиента — своими словами'}</label><textarea id="rq" rows="2" placeholder="${incog?'Например: для дочери, студия в ЖК «Мой ритм» до 35 000 ₽':'Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка'}">${incog?'':esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" id="rqGo" style="background:#7c5cf0" disabled>Подобрать</button></form></div>`);
  const ta=$('#rq'),pv=$('#rqp');
- const read=()=>{const base=P({rooms:RC.slice(),budget:0,districtFlex:false});const{p}=parse(ta.value,base);if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
- const show=()=>{const v=ta.value.trim();if(!v){pv.innerHTML='';return}const p=read();pv.innerHTML=`<div style="font-size:12.5px;color:var(--sub);margin-bottom:5px">Марта поняла:</div><div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`};
+ const read=()=>{const base=P({rooms:RC.slice(),budget:0,districtFlex:false}),br=base.rooms;const{p}=parse(ta.value,base);p.hasRooms=p.rooms!==br;if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
+ const go=$('#rqGo'),gate=()=>{const p=read(),ok=!!p.budget&&p.hasRooms;go.disabled=!ok;go.textContent=ok?'Подобрать':!p.budget&&!p.hasRooms?'Укажите бюджет и комнаты':!p.budget?'Укажите бюджет':'Укажите комнаты'};
+ const show=()=>{gate();const v=ta.value.trim();if(!v){pv.innerHTML='';return}const p=read();pv.innerHTML=`<div style="font-size:12.5px;color:var(--sub);margin-bottom:5px">Марта поняла:</div><div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`};
  ta.addEventListener('input',show);show();if(!matchMedia('(pointer:coarse)').matches)setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},50);
  bindQ($('#rqf'),ta,show);
  $('#rqf').addEventListener('submit',e=>{e.preventDefault();const v=ta.value.trim();if(!v){ta.focus();return}const p=read();
+  if(!p.budget||!p.hasRooms)return;
   if(!p.budget){pv.insertAdjacentHTML('beforeend','<div class="err" style="margin-top:6px">Укажите бюджет, например «до 45 000 ₽»</div>');return}
   if(incog){closeLayer();push(c.id,msg({t:'note',text:'Инкогнито: '+v}));setTimeout(()=>startSearch(c,{p,incog:true,title:'Инкогнито-подбор',doneTitle:'Инкогнито-подбор готов',cost:12}),350);return}
   closeLayer();c.p=p;c.reqText=v;const was=c.watch;c.watch=true;
@@ -846,5 +848,5 @@ renderList();
 if(innerWidth>=760)openChat('anna');
 }
 </script>
-</body>
+<script>["gesturestart","gesturechange","gestureend"].forEach(e=>document.addEventListener(e,x=>x.preventDefault(),{passive:false}));document.addEventListener("touchmove",e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});</script></body>
 </html>
