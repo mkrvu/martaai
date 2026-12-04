@@ -614,6 +614,19 @@ function dock(c,title,html){if(openId!==c.id)openChat(c.id);closeLayer();const i
 function sheet(html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="sheet">${html}</div>`;$('#layer .dim').onclick=()=>{closeLayer();cb(null)};$('#layer .sheet').onclick=e=>{const b=e.target.closest('[data-r]');if(b)cb(b.dataset.r)}}
 function panel(title,html,cb){$('#layer').innerHTML=`<div class="dim"></div><div class="panel" role="dialog" aria-label="${title}"><div class="ph1"><b>${title}</b><button class="x">Готово</button></div><div class="inner" style="display:flex;flex-direction:column;overflow:hidden">${html}</div></div>`;const root=$('#layer .panel');$('#layer .dim').onclick=closeLayer;root.querySelector('.x').onclick=closeLayer;root.addEventListener('click',e=>cb&&cb(e,root))}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
+/* swipe right to go back (mobile); diagonal gestures are ignored */
+(()=>{const pane=$('#pane');let x0,y0,t0,dx,lock=null;
+ const noSwipe=el=>el.closest('.sugg,input,textarea,.dock');
+ pane.addEventListener('touchstart',e=>{if(innerWidth>=760||!$('#app').classList.contains('chat')||e.touches.length>1||noSwipe(e.target)){lock='no';return}
+  const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now();dx=0;lock=null},{passive:true});
+ pane.addEventListener('touchmove',e=>{if(lock==='no'||lock==='v')return;const t=e.touches[0],ddx=t.clientX-x0,ddy=t.clientY-y0;
+  if(!lock){if(Math.hypot(ddx,ddy)<10)return;
+   // horizontal only if the angle from the horizontal is under ~25° and moving right
+   lock=(ddx>0&&Math.abs(ddy)<=Math.abs(ddx)*.47)?'h':'v';if(lock!=='h')return;pane.style.transition='none'}
+  dx=Math.max(0,ddx);pane.style.transform=`translateX(${dx}px)`;e.preventDefault()},{passive:false});
+ const end=()=>{if(lock!=='h'){lock=null;return}lock=null;const v=dx/Math.max(1,Date.now()-t0);pane.style.transition='';
+  if(dx>innerWidth*.33||(v>.45&&dx>40)){pane.style.transform='';$('#back').click()}else pane.style.transform=''};
+ pane.addEventListener('touchend',end);pane.addEventListener('touchcancel',end)})();
 let bt;function banner(c,text,plain){const el=document.createElement('button');el.className='banner';el.innerHTML=`${plain?av(c,38):logo(38)}<div><div class="bt1">${plain?esc(c.name):'Марта · '+esc(c.name)}</div><div class="bt2">${esc(text)}</div></div>`;document.querySelectorAll('.banner').forEach(b=>b.remove());document.body.appendChild(el);el.onclick=()=>{el.remove();openChat(c.id)};clearTimeout(bt);bt=setTimeout(()=>el.remove(),4200)}
 let tt;function toast(t){document.querySelectorAll('.toast').forEach(b=>b.remove());const el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);clearTimeout(tt);tt=setTimeout(()=>el.remove(),2600)}
 
