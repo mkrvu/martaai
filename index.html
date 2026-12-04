@@ -182,6 +182,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .tabs{display:flex;background:#2c2c2e;border-radius:9px;padding:2px;margin:10px 16px 2px}
 .tabs button{flex:1;min-height:32px;border-radius:7px;font-size:14px;font-weight:500}
 .tabs button.sel{background:#636366}
+.pc .ad{font-size:12.5px;color:var(--sub);margin-bottom:3px}.more{color:var(--sub);font-size:13px;text-align:center;padding:14px 0 4px}
 .pc{display:flex;gap:11px;padding:11px 0;border-bottom:.5px solid var(--sep)}
 .pc .ph{width:118px;height:90px;border-radius:10px;overflow:hidden;flex:none}
 .pc .bt{display:flex;gap:6px;margin-top:7px}
@@ -271,14 +272,16 @@ const REN={euro:'Евроремонт',good:'Свежий ремонт',cosm:'К
 const L=[];
 const RC=[-1,0,1,1.5,2,2.5,3,3.5,4],RN={'-1':'Гостинка','0':'Студия','1':'1-комн.','1.5':'Евро-2','2':'2-комн.','2.5':'Евро-3','3':'3-комн.','3.5':'Евро-4','4':'4-комн.'};
 const RT=r=>RN[r],AB=r=>({'-1':16,'0':24,'1':33,'1.5':40,'2':46,'2.5':55,'3':64,'3.5':72,'4':82})[r],PB=r=>({'-1':17000,'0':24000,'1':32000,'1.5':37000,'2':44000,'2.5':50000,'3':58000,'3.5':64000,'4':72000})[r];
-function mk(o){const l=Object.assign({id:L.length+1,seed:L.length},o);l.title=`${RT(l.rooms)}, ${l.area} м², ${l.zk?'ЖК '+l.zk:'ул. '+l.street}`;L.push(l);return l}
+let booted=false;const DAY=864e5;
+const ago=t=>{const d=Math.floor((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/DAY);return d<=0?'сегодня':d===1?'вчера':d+' '+plural(d,'день','дня','дней')+' назад'};
+function mk(o){const l=Object.assign({id:L.length+1,seed:L.length},o);if(l.added==null)l.added=booted?Date.now():Date.now()-((l.seed*7919)%21)*DAY-((l.seed*131)%20)*36e5;l.title=`${RT(l.rooms)}, ${l.area} м², ${l.zk?'ЖК '+l.zk:'ул. '+l.street}`;L.push(l);return l}
 for(let i=0;i<1000;i++){const d=pick(DN.concat(['Ново-Савиновский','Советский','Вахитовский','Приволжский'])),[metro,streets]=pick(D[d].m),rooms=pick([-1,0,0,1,1,1,1.5,1.5,2,2,2,2.5,3,3,3.5,4]),ren=pick(['euro','good','good','cosm','cosm','old']);
  const base=PB(rooms)*D[d].k*({euro:1.12,good:1.03,cosm:.95,old:.84}[ren])*(.88+rnd()*.26);
  const fl=1+Math.floor(rnd()*16);
  mk({rooms,area:AB(rooms)+Math.floor(rnd()*12),price:Math.round(base/500)*500,district:d,metro,metroMin:3+Math.floor(rnd()*rnd()*30),street:pick(streets),zk:pick(ZK),floor:fl,floors:Math.max(fl,5+Math.floor(rnd()*20)),ren,pets:pick(['all','cat','none','none','cat']),kids:rnd()>.2,parking:rnd()>.55,maxPeople:rooms<=1&&rnd()<.2?1:Math.max(1,Math.ceil(rooms)+2),rented:rnd()<.72});}
 /* scripted listings for the story */
-const LA=mk({rooms:1,area:36,price:38000,district:'Ново-Савиновский',metro:'Козья слобода',metroMin:8,street:'Чистопольская',zk:'«Мой ритм»',floor:9,floors:17,ren:'good',pets:'all',kids:true,parking:false,maxPeople:2});
-const LB=mk({rooms:1,area:41,price:39500,district:'Советский',metro:'Аметьево',metroMin:9,street:'Гвардейская',zk:null,floor:4,floors:9,ren:'euro',pets:'cat',kids:true,parking:true,maxPeople:2});
+const LA=mk({added:Date.now()-5*36e5,rooms:1,area:36,price:38000,district:'Ново-Савиновский',metro:'Козья слобода',metroMin:8,street:'Чистопольская',zk:'«Мой ритм»',floor:9,floors:17,ren:'good',pets:'all',kids:true,parking:false,maxPeople:2});
+const LB=mk({added:Date.now()-5*36e5,rooms:1,area:41,price:39500,district:'Советский',metro:'Аметьево',metroMin:9,street:'Гвардейская',zk:null,floor:4,floors:9,ren:'euro',pets:'cat',kids:true,parking:true,maxPeople:2});
 mk({rooms:2,area:52,price:46000,district:'Ново-Савиновский',metro:'Козья слобода',metroMin:7,street:'Чистопольская',zk:'«Мой ритм»',floor:12,floors:17,ren:'euro',pets:'all',kids:true,parking:true,maxPeople:4});
 mk({rooms:2,area:48,price:43500,district:'Ново-Савиновский',metro:'Козья слобода',metroMin:9,street:'Чистопольская',zk:'«Мой ритм»',floor:3,floors:17,ren:'good',pets:'cat',kids:true,parking:false,maxPeople:4});
 mk({rooms:2,area:56,price:49500,district:'Ново-Савиновский',metro:'Козья слобода',metroMin:6,street:'Чистопольская',zk:'«Мой ритм»',floor:15,floors:17,ren:'euro',pets:'none',kids:true,parking:true,maxPeople:4});
@@ -365,6 +368,7 @@ addChat({id:'kamila',ini:'КГ',c:'cyan',name:'Камила Гарипова',un
 addChat({id:'sofia',ini:'СК',c:'green',name:'София Ким',msgs:[msg({t:'in',text:'Подходит! Когда можно посмотреть?',time:'08:50'}),msg({t:'out',text:'Показ завтра в 18:00, адрес: Сибгата Хакима, 40',time:'08:57',st:2})],replies:['Отлично, буду 👌']});
 addChat({id:'elina',ini:'ЭС',c:'orange',name:'Элина Сафина',msgs:[msg({t:'in',text:'Добрый вечер! Ищем 2-3 комнатную в Советском районе до 65 тыс, нас трое с ребёнком',time:'09:58'})],replies:['Спасибо, посмотрим с мужем вечером']});
 addChat({id:'denis',ini:'ДО',c:'red',name:'Денис Орлов',msgs:[msg({t:'out',text:'Денис, отправил три варианта на Ямашева',time:'Вчера',st:2}),msg({t:'in',text:'Спасибо, посмотрю вечером 🙏',time:'Вчера'})],replies:['Второй вариант интересный, он ещё свободен?']});
+booted=true;
 for(const id in C){const c=C[id],last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.time=last.time;c.pv=pvOf(last)}}
 
 function pvOf(m){if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text);
@@ -521,9 +525,10 @@ function rejectSheet(c,m){
   push(c.id,msg({t:'sys',text:`Отклонено: ${l.title}${r?' · '+R.find(x=>x[1]===r)[0].toLowerCase():''}. Марта учтёт`}),{top:false});
  })}
 function resultsPanel(c,m){
- let tab='main';
- const draw=()=>{const arr=tab==='main'?m.main:m.comp;return`<div class="tabs"><button data-t="main" class="${tab==='main'?'sel':''}">Подходят · ${m.nMain}</button><button data-t="comp" class="${tab==='comp'?'sel':''}">Компромисс · ${m.nComp}</button></div><div class="bd">${arr.length?arr.map(x=>{const l=byId(x.id),sent=c.msgs.some(y=>y.t==='photo'&&y.lid===x.id),inq=(c.queue||[]).includes(x.id);return`<div class="pc"><div class="ph">${room(l.seed)}</div><div><div class="tt" style="font-weight:600;font-size:14.5px">${esc(l.title)} <span class="pct ${x.comp?'o':'g'}">${x.pct}%</span></div><div style="font-weight:700;margin:2px 0 3px">${rub(l.price)} · ${l.floor}/${l.floors} эт.</div><div class="rs">${x.bad.map(b=>`<div><span class="warn">△</span>${esc(b[1])}</div>`).join('')}${x.ok.slice(0,2).map(o=>`<div><span class="ok">✓</span>${esc(o)}</div>`).join('')}</div><div class="bt"><button class="sbtn ${sent?'g':inq?'q':''}" data-send="${x.id}" ${sent||inq?'disabled':''}>${sent?'✓ Отправлено':inq?'🕓 В очереди':'Отправить '+esc(dat(first(c)))}</button></div></div></div>`}).join(''):'<div class="empty" style="padding:30px 0">Нет вариантов</div>'}</div>`};
- panel(`Подборка · ${esc(c.name)}`,draw(),(e,root)=>{const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;root.querySelector('.inner').innerHTML=draw()}
+ let sort='pct';
+ const draw=()=>{const f=sort==='pct'?(a,b)=>b.pct-a.pct:(a,b)=>byId(b.id).added-byId(a.id).added;const list=[...m.main].sort(f).concat([...m.comp].sort(f));
+  return`<div class="tabs" role="tablist" aria-label="Сортировка"><button data-t="pct" class="${sort==='pct'?'sel':''}">По совпадению</button><button data-t="date" class="${sort==='date'?'sel':''}">По дате появления</button></div><div class="bd">${list.length?list.map(x=>{const l=byId(x.id),sent=c.msgs.some(y=>y.t==='photo'&&y.lid===x.id),inq=(c.queue||[]).includes(x.id);return`<div class="pc"><div class="ph">${room(l.seed)}</div><div><div class="tt" style="font-weight:600;font-size:14.5px">${esc(l.title)} <span class="pct ${x.comp?'o':'g'}">${x.pct}%${x.comp?' · компромисс':''}</span></div><div style="font-weight:700;margin:2px 0 3px">${rub(l.price)} · ${l.floor}/${l.floors} эт.</div><div class="ad">Появилась ${ago(l.added)}</div><div class="rs">${x.bad.map(b=>`<div><span class="warn">△</span>${esc(b[1])}</div>`).join('')}${x.ok.slice(0,2).map(o=>`<div><span class="ok">✓</span>${esc(o)}</div>`).join('')}</div><div class="bt"><button class="sbtn ${sent?'g':inq?'q':''}" data-send="${x.id}" ${sent||inq?'disabled':''}>${sent?'✓ Отправлено':inq?'🕓 В очереди':'Отправить '+esc(dat(first(c)))}</button></div></div></div>`}).join(''):'<div class="empty" style="padding:30px 0">Нет вариантов</div>'}${m.total>list.length?`<div class="more">Показаны лучшие ${list.length} из ${m.total}. Компромиссы — ниже подходящих.</div>`:''}</div>`};
+ panel(`Подборка · ${esc(c.name)}`,draw(),(e,root)=>{const t=e.target.closest('[data-t]');if(t){sort=t.dataset.t;root.querySelector('.inner').innerHTML=draw()}
   const s=e.target.closest('[data-send]');if(s&&!s.disabled){const now1=enqueue(c,+s.dataset.send);s.disabled=true;s.classList.add(now1?'g':'q');s.textContent=now1?'✓ Отправлено':'🕓 В очереди'}})}
 function passportSheet(c){const p=c.p,rows=[['Комнаты',roomsTxt(p.rooms),p.roomsHard?'h':'f'],['Бюджет','до '+rub(p.budget)+' (допуск 10%)','f']];
  if(p.complex)rows.push(['ЖК',p.complex,'h']);if(p.districts.length)rows.push(['Район',p.districts.join(', ')+(p.districtFlex?' или соседний':''),'f']);if(p.metroMax)rows.push(['Метро','до '+p.metroMax+' мин пешком','f']);
