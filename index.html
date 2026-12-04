@@ -625,7 +625,8 @@ document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewpor
 (()=>{const pane=$('#pane');let x0,y0,t0,dx,lock=null;
  const noSwipe=el=>el.closest('.sugg,input,textarea,.dock');
  pane.addEventListener('touchstart',e=>{if(innerWidth>=760||!$('#app').classList.contains('chat')||e.touches.length>1||noSwipe(e.target)){lock='no';return}
-  const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now();dx=0;lock=null},{passive:true});
+  const t=e.touches[0];if(t.clientX>32){lock='no';return}// only from the left edge
+  x0=t.clientX;y0=t.clientY;t0=Date.now();dx=0;lock=null},{passive:true});
  pane.addEventListener('touchmove',e=>{if(lock==='no'||lock==='v')return;const t=e.touches[0],ddx=t.clientX-x0,ddy=t.clientY-y0;
   if(!lock){if(Math.hypot(ddx,ddy)<10)return;
    // horizontal only if the angle from the horizontal is under ~25° and moving right
