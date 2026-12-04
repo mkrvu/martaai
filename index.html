@@ -461,7 +461,7 @@ function renderList(){tabBadge();
   const right=c.busy?'<span class="ring"></span>':bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
   const tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.dbl}</span>`:'';
-  const sw=c.marta?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
+  const sw=c.marta||c.real?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
   return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${av(c)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.watch?`<span class="wb" data-w="${id}" title="Марта следит за новыми объектами — изменить" aria-label="Марта следит за новыми объектами"></span>`:''}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}}
 }
@@ -475,7 +475,7 @@ function gen(n){const m={Анна:'Анны',Максим:'Максима',Ил�
 function dat(n){const m={Анна:'Анне',Максим:'Максиму',Илья:'Илье',Камила:'Камиле',София:'Софии',Элина:'Элине',Денис:'Денису',Карина:'Карине'};return m[n]||(/а$/.test(n)?n.slice(0,-1)+'е':/[бвгдзклмнпрстфхцчшщ]$/.test(n)?n+'у':n)}
 function status(c){if(c.typing)return'<span class="s typing">печатает…</span>';if(c.marta)return`<span class="s">ИИ-агент</span>`;return`<span class="s">${esc(c.status||(c.online?'в сети · Telegram':'был(а) недавно · Telegram'))}</span>`}
 function openChat(id){
- const c=C[id];openId=id;c.unread=0;c.mUnread=0;mode=!!c.marta;
+ const c=C[id];openId=id;if(c.real&&c.unread)api('/api/chats/'+c.tid+'/read',{body:{}}).catch(()=>{});c.unread=0;c.mUnread=0;mode=!!c.marta;
  $('#app').classList.add('chat');$('#hint')&&$('#hint').remove();
  const sugg=c.marta?`<div class="sugg">${['Сводка','По кому давно не было подборок?','Сколько клиентов в работе?'].map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>`:'';
  $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${av(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?'<span class="sp"></span>':`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
@@ -486,6 +486,7 @@ function openChat(id){
  const w=$('#wrap');for(const m of c.msgs)w.insertAdjacentHTML('beforeend',mHTML(c,m));
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.style.scrollBehavior='auto';ms.scrollTop=ms.scrollHeight;ms.style.scrollBehavior='';
+ if(c.real){$('#hm')?.remove();$('#clip')?.remove()}
  bindInput(c);renderList();
  c.nudged=true;qbar();
 }
@@ -541,6 +542,10 @@ function bindInput(c){
  document.querySelectorAll('.sugg button').forEach(b=>b.addEventListener('click',()=>send(c,b.dataset.s)));
 }
 async function send(c,text){
+ if(REAL&&c.marta){push('marta',msg({t:'out',text,st:2}));await sleep(600);push('marta',msg({t:'marta',open:true,html:'Пока я показываю вашу переписку с клиентами из Telegram и отправляю ответы. Поиск квартир и подборки включу, когда подключим базу объектов.'}));return}
+ if(c.real&&!mode){const key=Math.random().toString(36).slice(2,12),m=push(c.id,msg({t:'out',text,st:1,key}));
+  try{const j=await api('/api/chats/'+c.tid+'/send',{body:{text,key}});m.st=2;m.sid=j.msg.id;c.sids.add(j.msg.id);upd(c.id,m)}
+  catch(er){toast(er.message);await removeMsg(c.id,m);const i=$('#inp');if(i&&openId===c.id&&!i.value){i.value=text;i.dispatchEvent(new Event('input'))}}return}
  if(c.marta){push('marta',msg({t:'out',text,st:2}));await sleep(700);push('marta',msg({t:'marta',open:true,html:answer(text)}));return}
  if(mode){push(c.id,msg({t:'note',text}));await sleep(500);
   if(!c.watch){c.reqText=((c.reqText?c.reqText+'. ':'')+text);push(c.id,msg({t:'marta',html:'Записала. Учту, когда вы запустите подбор.'}));c.setMode(false);return}
@@ -834,8 +839,41 @@ async function pollLogin(){if(!LG||$('#auth').hidden)return;clearTimeout(lgT);
  lgT=setTimeout(pollLogin,document.hidden?4000:1500)}
 $('#aTg').addEventListener('click',e=>{if(!LG||$('#aTg').classList.contains('off')){e.preventDefault();return}$('#aWait').hidden=false;$('#aErr').textContent='';setTimeout(pollLogin,1500)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&LG&&!$('#aWait').hidden)pollLogin()});
-function afterLogin(){$('#auth').hidden=true;$('#hint')?.remove();clearTimeout(lgT);sessionStorage.removeItem('marta-demo');const adm=SES&&SES.user.role==='admin';document.querySelector('.tab[data-tab="admin"]').hidden=!adm;document.querySelector('.tab[data-tab="profile"] .pav').textContent=SES?iniOf(SES.user.name):'АГ';setTab(adm?'admin':'chats')}
-async function logout(){if(SES){api('/api/logout',{body:{}}).catch(()=>{});SES=null;saveSes()}sessionStorage.removeItem('marta-demo');document.querySelector('.tab[data-tab="admin"]').hidden=true;setTab('chats');showAuth()}
+/* ============ рабочий режим: настоящие чаты из Telegram ============ */
+let REAL=false,RV=null,rT=null;
+const DAYF=t=>{const d=new Date(t),k=Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/DAY);return k===0?'Сегодня':k===1?'Вчера':d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})};
+const HM=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const KT={photo:'📷 Фото',video:'🎬 Видео',voice:'🎤 Голосовое сообщение',sticker:'Стикер',file:'📎 Файл',geo:'📍 Геопозиция',contact:'👤 Контакт'};
+const txtOf=x=>x.k==='text'||!x.k?x.text:(KT[x.k]||'')+(x.text?' '+x.text:'');
+const rmsg=x=>msg({t:x.o?'out':'in',text:txtOf(x),time:HM(x.d),st:x.o?2:0,sid:x.id,key:x.key});
+function toMsgs(list){const out=[];let ld='';for(const x of list){const dd=DAYF(x.d);if(dd!==ld){out.push(msg({t:'date',text:dd}));ld=dd}out.push(rmsg(x))}return out}
+function martaHello(conn){const nm=(SES&&SES.user.name||'').split(' ')[0];const c=C.marta;
+ c.msgs=[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:now(),html:conn?`Здравствуйте${nm?', '+esc(nm):''}! Здесь ваши чаты с клиентами из Telegram. Отвечать можно прямо отсюда — клиент получит сообщение от вас.<br><br>Старые сообщения Telegram ботам не отдаёт, поэтому переписка появляется с момента подключения.`:`Здравствуйте${nm?', '+esc(nm):''}! Чтобы здесь появились ваши чаты с клиентами, подключите меня в Telegram:<br>• <b>Настройки → Telegram для бизнеса → Чат-боты</b><br>• введите <b>${esc(SES&&SES.user.bot||BOT)}</b>, включите «Отвечать на сообщения»<br><br>Для этого нужен Telegram Premium. Переписка появится с момента подключения.`})];
+ c.pv=conn?'Чаты из Telegram подключены':'Подключите меня в Telegram для бизнеса';c.time='';if(openId==='marta')openChat('marta')}
+function enterReal(){if(REAL)return;REAL=true;RV=null;
+ for(const id of order.slice())if(!C[id].marta){delete C[id]}order.length=0;order.push('marta');
+ for(const id in C)if(!C[id].marta)delete C[id];
+ $('#demoBtn')&&($('#demoBtn').hidden=true);openId=null;if(innerWidth>=760)$('#pane').innerHTML='';$('#app').classList.remove('chat');
+ martaHello(!!(SES&&SES.user.telegram&&SES.user.telegram.connected));renderList();syncChats()}
+async function syncChats(){clearTimeout(rT);if(!REAL||!SES)return;
+ try{const j=await api('/api/chats'+(RV!=null?'?v='+RV:''));if(!j.same){const first=RV==null;RV=j.v;if(first||j.connected!==REAL.conn){REAL={conn:j.connected};martaHello(j.connected)}applyChats(j.chats)}}catch(e){}
+ rT=setTimeout(syncChats,document.hidden?8000:2500)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&REAL)syncChats()});
+function applyChats(list){const GK=Object.keys(GR);
+ for(const s of list){const id='t'+s.id;let c=C[id];
+  if(!c){c={id,tid:s.id,real:true,name:s.name,ini:iniOf(s.name),c:GK[Math.abs(s.id)%GK.length],status:s.username?'@'+s.username+' · Telegram':'Telegram',msgs:toMsgs(s.msgs),sids:new Set(s.msgs.map(x=>x.id))};addChat(c);
+   const last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.pv=pvOf(last);c.time=DAYF(s.last)==='Сегодня'?last.time:DAYF(s.last)}}
+  else{c.name=s.name;const have=new Map(c.msgs.filter(m=>m.sid!=null).map(m=>[m.sid,m]));
+   for(const x of s.msgs){const m=have.get(x.id);
+    if(m){const t=txtOf(x);if(m.text!==t){m.text=t;upd(id,m);c.pv=pvOf(c.msgs[c.msgs.length-1])}continue}
+    if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;c.sids.add(x.id);upd(id,mk);continue}}
+    c.sids.add(x.id);push(id,rmsg(x),{top:false})}
+   const ids=new Set(s.msgs.map(x=>x.id)),min=s.msgs.length?s.msgs[0].id:Infinity;
+   for(const m of [...c.msgs])if(m.sid!=null&&m.sid>=min&&!ids.has(m.sid))removeMsg(id,m)}
+  c.last=s.last;c.unread=id===openId?0:s.unread;if(id===openId&&s.unread)api('/api/chats/'+s.id+'/read',{body:{}}).catch(()=>{})}
+ const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);renderList()}
+function afterLogin(){$('#auth').hidden=true;$('#hint')?.remove();clearTimeout(lgT);sessionStorage.removeItem('marta-demo');const adm=SES&&SES.user.role==='admin';document.querySelector('.tab[data-tab="admin"]').hidden=!adm;document.querySelector('.tab[data-tab="profile"] .pav').textContent=SES?iniOf(SES.user.name):'АГ';setTab(adm?'admin':'chats');enterReal()}
+async function logout(){if(SES){api('/api/logout',{body:{}}).catch(()=>{});SES=null;saveSes()}sessionStorage.removeItem('marta-demo');if(REAL){location.reload();return}document.querySelector('.tab[data-tab="admin"]').hidden=true;setTab('chats');showAuth()}
 (()=>{const sv=$('#aAv');if(!sv)return;$('#aBlob').setAttribute('d',BLOB);const gz=sv.querySelector('.gz'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
  const look=()=>{if($('#auth').hidden)return setTimeout(look,2000);const P=[[0,0],[0,0],[-5,0],[5,0],[-4,-3],[4,-3],[-3,3],[3,3],[0,-3.5]],p=P[Math.floor(Math.random()*P.length)];gz.style.transform=`translate(${p[0]}px,${p[1]}px)`;setTimeout(look,900+Math.random()*2200)};
  const blink=(n=1)=>{sv.classList.add('bl');setTimeout(()=>{sv.classList.remove('bl');if(n>1)setTimeout(()=>blink(n-1),160)},120)};
@@ -905,7 +943,7 @@ function togglePause(c){if(c.watch){c.watch=false;push(c.id,msg({t:'sys',text:'�
  else{c.watch=true;push(c.id,msg({t:'sys',text:'Марта снова следит за новыми квартирами'}),{top:false})}if(openId===c.id)openChat(c.id);else renderList()}
 function askDelete(c){sheet(`<div class="sg"><div class="h"><b>Удалить чат «${esc(c.name)}»?</b>Подборки, комментарии Марте и история отправок по этому клиенту тоже удалятся</div><button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r!=='del')return;
  c.queue=[];delete C[c.id];order.splice(order.indexOf(c.id),1);if(openId===c.id){openId=null;$('#app').classList.remove('chat');$('#pane').innerHTML=''}renderList();toast('Чат удалён')})}
-function chatMenu(c){if(c.marta)return;closeSwipe();
+function chatMenu(c){if(c.marta||c.real)return;closeSwipe();
  sheet(`<div class="sg"><div class="h ctxh">${av(c,44)}<b>${esc(c.name)}</b>${c.watch?'Марта следит за новыми квартирами':c.p?'Марта на паузе':'Марта ещё не подбирала'}</div><button class="it" data-r="open">Открыть чат</button>${c.p?`<button class="it" data-r="pause">${c.watch?'Поставить Марту на паузу':'Снять Марту с паузы'}</button>`:''}<button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r==='open')openChat(c.id);if(r==='pause')togglePause(c);if(r==='del')askDelete(c)})}
 (()=>{const rows=$('#rows');let st=null;
  rows.addEventListener('contextmenu',e=>{const rw=e.target.closest('.rw');if(!rw)return;e.preventDefault();chatMenu(C[rw.dataset.id])});

@@ -17,7 +17,7 @@ const TG_API = process.env.TG_API || 'https://api.telegram.org';
 
 /* ---------- хранилище ---------- */
 fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-let db = { users: [], sessions: {}, connections: {}, settings: {}, offset: 0 };
+let db = { users: [], sessions: {}, connections: {}, settings: {}, offset: 0, chats: {}, cver: {} };
 try { db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); } catch (e) { /* первый запуск */ }
 let saveT = null;
 function save() {
@@ -34,6 +34,7 @@ const norm = s => String(s || '').trim().replace(/^https?:\/\/t\.me\//i, '').rep
 if (process.env.BOT_TOKEN && !db.settings.botToken) { db.settings.botToken = process.env.BOT_TOKEN.trim(); save(); }
 if (process.env.ADMIN && !db.settings.admins) { db.settings.admins = process.env.ADMIN.split(',').map(norm).filter(Boolean); save(); }
 db.settings.admins = db.settings.admins || [];
+db.chats = db.chats || {}; db.cver = db.cver || {};
 
 /* ---------- сессии ---------- */
 function newSession(uid) {
@@ -103,6 +104,40 @@ async function onPrivateMessage(m) {
   if (/^\/start/.test(text))
     return tg('sendMessage', { chat_id: m.chat.id, text: 'Привет! Я Марта — помогаю риэлторам подбирать квартиры и отправлять их клиентам.\n\nВойти в сервис: откройте сайт Марты и нажмите «Войти через Telegram».\n\nЧтобы я видела переписку с клиентами: Настройки → Telegram для бизнеса → Чат-боты → добавьте меня.' });
 }
+/* ---------- переписка риэлтора с клиентами (Telegram для бизнеса) ---------- */
+const MAX_MSGS = 400;
+const nameOf = x => [x.first_name, x.last_name].filter(Boolean).join(' ') || (x.username ? '@' + x.username : x.title || 'Без имени');
+function kindOf(m) {
+  if (m.photo) return ['photo', m.caption || ''];
+  if (m.video || m.video_note) return ['video', m.caption || ''];
+  if (m.voice || m.audio) return ['voice', ''];
+  if (m.sticker) return ['sticker', m.sticker.emoji || ''];
+  if (m.document) return ['file', (m.document.file_name || '') + (m.caption ? ' · ' + m.caption : '')];
+  if (m.location || m.venue) return ['geo', ''];
+  if (m.contact) return ['contact', nameOf(m.contact)];
+  return ['text', m.text || m.caption || ''];
+}
+const bump = uid => { db.cver[uid] = (db.cver[uid] || 0) + 1; };
+function chatOf(uid, chat, connId) {
+  const all = db.chats[uid] = db.chats[uid] || {};
+  const c = all[chat.id] = all[chat.id] || { id: chat.id, msgs: [], unread: 0 };
+  c.conn = connId; c.name = nameOf(chat); c.username = chat.username || '';
+  return c;
+}
+function storeMsg(c, m, out, key) {
+  const [k, text] = kindOf(m);
+  const old = c.msgs.find(x => x.id === m.message_id);
+  if (old) { old.text = text; old.k = k; if (key) old.key = key; return old; }
+  const x = { id: m.message_id, o: out ? 1 : 0, k, text, d: (m.date || 0) * 1000 || Date.now() };
+  if (key) x.key = key;
+  c.msgs.push(x);
+  if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS);
+  c.last = x.d;
+  if (!out) c.unread = (c.unread || 0) + 1; else c.unread = 0;
+  return x;
+}
+const chatsFor = uid => Object.values(db.chats[uid] || {}).sort((a, b) => (b.last || 0) - (a.last || 0));
+
 function onUpdate(u) {
   const bc = u.business_connection;
   if (bc) {
@@ -118,7 +153,18 @@ function onUpdate(u) {
     const c = db.connections[bm.business_connection_id];
     if (!u.edited_business_message) c.msgs = (c.msgs || 0) + 1;
     c.lastMsg = Date.now();
+    if (bm.chat && bm.chat.type === 'private') {
+      const out = !!(bm.from && bm.from.id === c.user_id);
+      storeMsg(chatOf(c.user_id, bm.chat, c.id), bm, out);
+      bump(c.user_id);
+    }
     return save();
+  }
+  const dm = u.deleted_business_messages;
+  if (dm && db.connections[dm.business_connection_id]) {
+    const uid = db.connections[dm.business_connection_id].user_id, ch = (db.chats[uid] || {})[dm.chat.id];
+    if (ch) { ch.msgs = ch.msgs.filter(x => !dm.message_ids.includes(x.id)); bump(uid); save(); }
+    return;
   }
   if (u.message && u.message.chat && u.message.chat.type === 'private') onPrivateMessage(u.message).catch(e => console.error('reply', e.message));
 }
@@ -228,6 +274,31 @@ http.createServer(async (req, res) => {
 
     if (p === '/api/logout' && req.method === 'POST') { delete db.sessions[a.token]; save(); return send(res, 200, { ok: true }, req); }
     if (p === '/api/me') return send(res, 200, meOf(a.user), req);
+
+    // ---- чаты риэлтора ----
+    if (p === '/api/chats') {
+      const v = db.cver[a.user.id] || 0;
+      if (url.searchParams.get('v') === String(v)) return send(res, 200, { v, same: true }, req);
+      const conn = connFor(a.user);
+      return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats: chatsFor(a.user.id).map(c => ({
+        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, msgs: c.msgs.slice(-200) })) }, req);
+    }
+    const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
+    if (cm && req.method === 'POST') {
+      const ch = (db.chats[a.user.id] || {})[cm[1]];
+      if (!ch) return send(res, 404, { error: 'Чат не найден' }, req);
+      if (cm[2] === 'read') { if (ch.unread) { ch.unread = 0; bump(a.user.id); save(); } return send(res, 200, { ok: true }, req); }
+      const b = await body(req), text = String(b.text || '').trim().slice(0, 4096), key = String(b.key || '').slice(0, 40);
+      if (!text) return send(res, 400, { error: 'Пустое сообщение' }, req);
+      const conn = db.connections[ch.conn];
+      if (!conn || !conn.is_enabled) return send(res, 400, { error: 'Бот отключён от вашего Telegram. Подключите его снова в настройках Telegram для бизнеса' }, req);
+      if (!conn.can_reply) return send(res, 400, { error: 'У бота нет права отвечать. Включите его: Настройки → Telegram для бизнеса → Чат-боты' }, req);
+      let m;
+      try { m = await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text }); }
+      catch (e) { return send(res, 400, { error: 'Telegram не отправил: ' + e.message }, req); }
+      const x = storeMsg(ch, m, true, key); bump(a.user.id); save();
+      return send(res, 200, { msg: x }, req);
+    }
 
     // ---- админ ----
     if (a.user.role !== 'admin') return send(res, 403, { error: 'Только для администратора' }, req);
