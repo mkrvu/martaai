@@ -304,7 +304,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
   <div class="list">
    <div class="view" id="vChats">
     <div class="lhead">
-      <button class="pill demo" id="demoBtn" aria-label="Демо-события">▶ Демо</button>
+      <button class="pill demo" id="demoBtn" style="visibility:hidden" tabindex="-1" aria-hidden="true">▶ Демо</button>
       <div class="ltitle">Чаты</div>
       <div class="rbtns"><button class="round rf" id="rfBtn" aria-label="Обновить страницу" title="Обновить страницу" onclick="location.reload()"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button><button class="round" id="newBtn" aria-label="Новый клиент"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button></div>
     </div>
@@ -318,7 +318,6 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
     <button class="tab" data-tab="admin" aria-label="Админ" hidden><span class="ti2"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Админ</button>
     <button class="tab" data-tab="profile" aria-label="Профиль"><span class="ti2"><span class="pav sm">АГ</span></span>Профиль</button>
    </nav>
-    <div class="hint" id="hint">«Демо» имитирует события: новую квартиру в CRM, нового клиента, ответ клиента. А Марту в чате клиента зовите кнопкой справа вверху.</div>
   </div>
   <div class="pane" id="pane"></div>
 </div>
