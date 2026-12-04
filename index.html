@@ -473,7 +473,7 @@ function openChat(id){
  const c=C[id];openId=id;c.unread=0;c.mUnread=0;mode=!!c.marta;
  $('#app').classList.add('chat');$('#hint')&&$('#hint').remove();
  const sugg=c.marta?`<div class="sugg">${['Сводка','По кому давно не было подборок?','Сколько клиентов в работе?'].map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>`:'';
- $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${av(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?'<span class="sp"></span>':`<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}${newOf(c).length?`<span class="hb">${newOf(c).length}</span>`:''}</button>`}</div>
+ $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${av(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?'<span class="sp"></span>':`<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
  <div class="msgs" id="msgs"><div class="wrap" id="wrap">${c.msgs.length?'':'<div class="empty">Здесь пока нет сообщений</div>'}</div></div>${sugg}
  <div class="mode ${mode&&!c.marta?'show':''}" id="mode">${logo(18)} Комментарий для Марты — клиент его не увидит<button class="xx" id="mx" aria-label="Выйти из режима комментария">×</button></div>
  <div id="qbar"></div>
@@ -632,7 +632,7 @@ function stOf(c,lid,m){if(c.msgs.some(y=>y.t==='photo'&&y.lid===lid))return'sent
 const newOf=c=>(c.sel||[]).filter(x=>!stOf(c,x.id));
 const mCount=c=>c.marta?(c.mUnread||0):newOf(c).length;
 function addToSel(c,items){c.sel=c.sel||[];let n=0;for(const x of items){if(stOf(c,x.id))continue;const k=c.sel.findIndex(y=>y.id===x.id);if(k>=0)c.sel[k]=x;else{c.sel.push(x);n++}}hmBadge();return n}
-function hmBadge(){const c=C[openId],h=$('#hm');if(!c||!h)return;h.querySelector('.hb')?.remove();const n=newOf(c).length;if(n)h.insertAdjacentHTML('beforeend',`<span class="hb">${n}</span>`)}
+function hmBadge(){}
 function decide(c,lid,s,r){c.dec=c.dec||{};c.dec[lid]={s,r,at:Date.now()}}
 const galSync=root=>root&&root.querySelectorAll('[data-gal]').forEach(g=>{if(g._b)return;g._b=1;g.addEventListener('scroll',()=>{const i=Math.round(g.scrollLeft/g.clientWidth),w=g.parentNode;w.querySelector('.gn').textContent=(i+1)+' / '+g.children.length;w.querySelectorAll('.gd i').forEach((d,k)=>d.classList.toggle('ga',k===i))},{passive:true})});
 function resultsPanel(c,m,st){
