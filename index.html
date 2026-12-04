@@ -98,6 +98,9 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .dim.clear{background:transparent}
 .ql{font-size:12px;color:var(--sub);margin-bottom:5px}
 .qc{display:flex;flex-wrap:wrap;gap:6px}
+.bst{display:flex;align-items:center;gap:8px}.bst button{width:38px;height:34px;border-radius:17px;background:#2c2c2e;font-size:20px;line-height:1;-webkit-tap-highlight-color:transparent}.bst button:active{transform:scale(.94)}
+.bst .budv{min-width:118px;text-align:center;font-size:14px;font-weight:600;padding:7px 10px;border-radius:17px;background:#2c2c2e;font-variant-numeric:tabular-nums}.bst .budv.qon{background:#7c5cf0;color:#fff}.bst small{color:var(--sub);font-size:12px}
+.incn{font-size:13px;line-height:18px;color:#cdbdff;background:rgba(124,92,240,.14);border:.5px solid rgba(169,139,255,.3);border-radius:10px;padding:8px 10px}
 .qc button{font-size:13.5px;background:#2c2c2e;border-radius:14px;padding:6px 11px;min-height:32px}
 .qc button:hover{background:#3a3a3c}.qc button{-webkit-tap-highlight-color:transparent}.qc button:focus:not(:focus-visible){outline:none}.qc button.qon{background:#7c5cf0;color:#fff}.qc button.qon:hover{background:#8a6cf5}.qc button{transition:background .15s}
 .prev{min-height:30px}.err{color:#ff8a80;font-size:13.5px}
@@ -105,10 +108,10 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .wb::before{content:"";width:9px;height:9px;border-radius:50%;background:#a98bff;box-shadow:0 0 0 0 rgba(169,139,255,.7);animation:mpulse 1.8s ease-in-out infinite}
 .wb:hover{background:rgba(124,92,240,.25)}
 @keyframes mpulse{0%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,.7)}50%{opacity:.45;box-shadow:0 0 0 5px rgba(169,139,255,0)}100%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,0)}}
-.qbar{display:flex;align-items:center;gap:10px;padding:7px 14px;background:rgba(22,22,24,.94);border-top:.5px solid var(--sep);z-index:2;font-size:13.5px;animation:rise .25s}
-.qbar .qt{flex:1;line-height:17px}.qbar .qt small{color:var(--sub);display:block;font-size:12px}
-.qbar button{font-size:13.5px;font-weight:600;color:var(--blue);min-height:32px;padding:0 4px}
-.qbar button.cx{color:var(--sub)}
+.qbar{display:flex;align-items:center;gap:8px;padding:3px 10px 3px 14px;background:rgba(22,22,24,.94);border-top:.5px solid var(--sep);z-index:2;font-size:13.5px;animation:rise .25s}
+.qbar .qt{flex:1;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.qbar .qi{font-size:13px}
+.qbar button{font-size:13.5px;font-weight:600;color:var(--blue);min-height:30px;padding:0 6px}
+.qbar button.cx{color:var(--sub);font-size:15px;min-width:30px}
 .sbtn.q{background:#3a3150;color:#cdbdff}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}.btnrow .bigbtn{flex:1;min-width:150px}
 .bigbtn.g{background:#2c2c2e}.linkred{color:var(--red);font-size:15px;min-height:40px;margin-top:2px}
@@ -173,6 +176,8 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .sugg button{flex:none;font-size:13.5px;background:rgba(124,92,240,.2);color:#d8ccff;border-radius:14px;padding:6px 11px;border:.5px solid rgba(169,139,255,.35)}
 .mode{display:none;align-items:center;gap:8px;padding:6px 14px;font-size:13px;color:#cdbdff;background:rgba(124,92,240,.14);border-top:.5px solid rgba(169,139,255,.3);z-index:2}
 .mode.show{display:flex;animation:rise .2s}
+.clip{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--sub);border-radius:50%}.clip:hover{color:var(--blue)}
+.b.pimg{padding:3px;max-width:min(300px,70%);position:relative}.b.pimg img{display:block;width:100%;border-radius:15px 15px 4px 15px}.b.pimg .t{position:absolute;right:10px;bottom:8px;margin:0;background:rgba(0,0,0,.45);color:#fff;border-radius:9px;padding:1px 6px}
 .inbar{flex:none;display:flex;align-items:flex-end;gap:8px;padding:8px 12px 10px;background:rgba(22,22,24,.92);border-top:.5px solid var(--sep);z-index:2}
 .ib{width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--sub);flex:none;border-radius:50%;transition:background .2s}
 .ib.mt.onm{background:rgba(124,92,240,.35)}
@@ -246,7 +251,7 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ===== light theme ===== */
-html[data-theme=light] .badge{color:#fff}html[data-theme=light] .b.out,html[data-theme=light] .sbtn,html[data-theme=light] .bigbtn{color:#fff}html[data-theme=light] .kbb.pr{background:rgba(124,92,240,.88)}html[data-theme=light] .kbb.pr:hover{background:rgba(124,92,240,1)}html[data-theme=light] .banner .bt2{color:#6b6b70}
+html[data-theme=light] .bst button,html[data-theme=light] .bst .budv{background:#e9e9ee;color:#000}html[data-theme=light] .bst .budv.qon{background:#7c5cf0;color:#fff}html[data-theme=light] .incn{color:#5b3fd0;background:rgba(124,92,240,.08)}html[data-theme=light] .badge{color:#fff}html[data-theme=light] .b.out,html[data-theme=light] .sbtn,html[data-theme=light] .bigbtn{color:#fff}html[data-theme=light] .kbb.pr{background:rgba(124,92,240,.88)}html[data-theme=light] .kbb.pr:hover{background:rgba(124,92,240,1)}html[data-theme=light] .banner .bt2{color:#6b6b70}
 html[data-theme=light]{color-scheme:light;--bg:#fff;--panel:#fff;--sep:rgba(60,60,67,.2);--sub:#8a8a8e;--in:#fff;--marta:#6d4ee0;--martaBg:#ece6ff}
 html[data-theme=light],html[data-theme=light] body{background:#f2f2f7;color:#000}
 html[data-theme=light] .list,html[data-theme=light] .row{background:#fff}html[data-theme=light] .list{border-color:var(--sep)}html[data-theme=light] #vProfile{background:#f2f2f7}
@@ -425,7 +430,7 @@ addChat({id:'denis',ini:'ДО',c:'red',name:'Денис Орлов',msgs:[msg({t
 booted=true;
 for(const id in C){const c=C[id],last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.time=last.time;c.pv=pvOf(last)}}
 
-function pvOf(m){if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text);
+function pvOf(m){if(m.t==='img')return'<i>Вы: </i>📷 Фото';if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text.replace(/^Инкогнито: /,'инкогнито: '));
  const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?'нашла '+m.found+' квартир':'подбираю квартиры…');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
 
 /* ============ list ============ */
@@ -455,7 +460,7 @@ function openChat(id){
  <div class="msgs" id="msgs"><div class="wrap" id="wrap">${c.msgs.length?'':'<div class="empty">Здесь пока нет сообщений</div>'}</div></div>${sugg}
  <div class="mode ${mode&&!c.marta?'show':''}" id="mode">${logo(18)} Комментарий для Марты — клиент его не увидит<button class="xx" id="mx" aria-label="Выйти из режима комментария">×</button></div>
  <div id="qbar"></div>
- <div class="inbar"><div class="field ${mode?'onm':''}" id="fld"><input id="inp" autocomplete="off" placeholder="${ph(c)}"></div><span id="sendWrap"></span></div>`;
+ <div class="inbar">${c.marta?'':`<button class="clip" id="clip" aria-label="Прикрепить фото" title="Прикрепить фото"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg></button><input type="file" id="clipF" accept="image/*" multiple hidden>`}<div class="field ${mode?'onm':''}" id="fld"><input id="inp" autocomplete="off" placeholder="${ph(c)}"></div><span id="sendWrap"></span></div>`;
  const w=$('#wrap');for(const m of c.msgs)w.insertAdjacentHTML('beforeend',mHTML(c,m));
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.style.scrollBehavior='auto';ms.scrollTop=ms.scrollHeight;ms.style.scrollBehavior='';
@@ -470,7 +475,8 @@ function mHTML(c,m){
  if(m.t==='sys')return`<div class="sys" ${id}>${esc(m.text)}</div>`;
  if(m.t==='in')return`<div class="b in" ${id}>${esc(m.text)}${T()}</div>`;
  if(m.t==='out')return`<div class="b out" ${id}>${esc(m.text)}${T(m.st)}</div>`;
- if(m.t==='note'){const rq=m.text.startsWith('Подбор: ');return`<div class="note" ${id}><div class="lb">${rq?'Требования для подбора':'Комментарий для Марты'}</div>${esc(rq?m.text.slice(8):m.text)}</div>`}
+ if(m.t==='note'){const rq=m.text.startsWith('Подбор: '),ic=m.text.startsWith('Инкогнито: ');return`<div class="note" ${id}><div class="lb">${ic?'Инкогнито-подбор · Марта не запомнит':rq?'Требования для подбора':'Комментарий для Марты'}</div>${esc(ic?m.text.slice(11):rq?m.text.slice(8):m.text)}</div>`}
+ if(m.t==='img')return`<div class="b out pimg" ${id}><img src="${m.src}" alt="Фото"><span class="t">${m.time} <span>${m.st===2?ICON.dbl:ICON.one}</span></span></div>`;
  if(m.t==='photo'){const l=byId(m.lid);return`<div class="b out photo" ${id}><div class="ph">${room(l.seed)}</div><div class="cap"><b>${RT(l.rooms)}, ${l.area} м², ${rub(l.price)}</b><br>${esc(l.zk?'ЖК '+l.zk:'ул. '+l.street)}, ${l.metroMin} мин до м. ${l.metro}<div class="via">Отправлено из Марты в Telegram ${T(m.st)}</div></div></div>`}
  let body='',kb=m.kb||[],cols=2;
  if(m.t==='marta')body=m.html;
@@ -497,6 +503,9 @@ function refreshHead(){const c=C[openId];if(!c)return;const st=$('#st');if(st)st
 /* ============ input ============ */
 function bindInput(c){
  const inp=$('#inp'),sw=$('#sendWrap');
+ if($('#clip')){$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=e=>{for(const f of e.target.files){if(!f.type.startsWith('image/'))continue;const img=new Image();
+  img.onload=()=>{const k=Math.min(1,1100/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(img.src);
+   const m=push(c.id,msg({t:'img',src:cv.toDataURL('image/jpeg',.85),st:1}));setTimeout(()=>{m.st=2;upd(c.id,m)},900)};img.src=URL.createObjectURL(f)}e.target.value=''}}
  const draw=()=>{sw.innerHTML=inp.value.trim()?`<button class="send ${mode?'m':''}" id="send" aria-label="Отправить"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M5 11l7-7 7 7"/></svg></button>`:`<span class="ib"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></span>`};
  let had=false;inp.addEventListener('input',()=>{const h=!!inp.value.trim();if(h!==had){had=h;draw()}});draw();
  const go=()=>{const v=inp.value.trim();if(!v)return;inp.value='';had=false;draw();send(c,v)};
@@ -528,9 +537,9 @@ function onClient(){/* Марта ничего не делает сама: её 
 /* ============ search ============ */
 async function startSearch(c,o){
  c.busy=true;spend(o.cost);
- const chips=chipsOf(c.p);if(o.extra)chips.push(o.extra);
+ const P0=o.p||c.p,chips=chipsOf(P0);if(o.extra)chips.push(o.extra);
  const m=push(c.id,msg({t:'search',title:o.title,doneTitle:o.doneTitle||'Подобрала квартиры для '+gen(first(c)),shown:[],cost:o.cost}));
- const res=runMatch(c.p),dur=2600+rnd()*900,t0=performance.now(),N=L.length;
+ const res=runMatch(P0),dur=2600+rnd()*900,t0=performance.now(),N=L.length;
  await new Promise(done=>{const f=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,2);
   const sc=document.getElementById('sc'+m.id),sp=document.getElementById('sp'+m.id),sh=document.getElementById('sh'+m.id);
   if(sc)sc.textContent=`Проверено ${Math.round(e*N).toLocaleString('ru-RU')} из ${N.toLocaleString('ru-RU')} объектов`;if(sp)sp.style.width=e*100+'%';
@@ -539,8 +548,8 @@ async function startSearch(c,o){
  m.done=true;m.secs=(dur/1000).toFixed(1).replace('.',',');m.found=res.main.length+res.comp.length;upd(c.id,m);c.busy=false;
  await sleep(450);
  const tot=res.main.length+res.comp.length;
- if(tot===1)push(c.id,msg({t:'lst',m:res.main[0]||res.comp[0]}));
- else push(c.id,msg({t:'res',main:res.main.slice(0,30),comp:res.comp.slice(0,15),nMain:res.main.length,nComp:res.comp.length,total:tot}));
+ if(tot===1)push(c.id,msg({t:'lst',m:res.main[0]||res.comp[0],incog:o.incog}));
+ else push(c.id,msg({t:'res',incog:o.incog,title:o.incog?'Инкогнито-подборка':undefined,main:res.main.slice(0,30),comp:res.comp.slice(0,15),nMain:res.main.length,nComp:res.comp.length,total:tot}));
  if(c.id!==openId)banner(c,'нашла '+(res.main.length+res.comp.length)+' квартир, лучшая — '+((res.main[0]||res.comp[0]||{pct:0}).pct)+'%');
 }
 
@@ -564,7 +573,7 @@ function qTick(){const t=Date.now();for(const id in C){const c=C[id];if(c.queue&
 setInterval(qTick,1000);
 function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];if(!c||!c.queue||!c.queue.length){el.innerHTML='';return}
  const sec=Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=c.queue.length;
- const html=`<div class="qbar">${logo(22)}<div class="qt">В очереди ${n} ${plural(n,'квартира','квартиры','квартир')}<small>следующая уйдёт ${esc(dat(first(c)))} через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</small></div><button data-q="now">Отправить сейчас</button><button class="cx" data-q="cancel">Отменить</button></div>`;
+ const html=`<div class="qbar"><span class="qi">🕓</span><div class="qt">Очередь: ${n} · след. через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</div><button data-q="now" title="Отправить следующую сейчас">Сейчас</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;
  if(!el.firstChild){el.innerHTML=html}else{el.querySelector('.qt').innerHTML=html.match(/<div class="qt">([\s\S]*?)<\/div><button/)[1]}}
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,c.queue.shift(),true);c.qNext=Date.now()+gap()}
@@ -573,18 +582,20 @@ $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(
 function sendListing(c,lid,quiet){const m=push(c.id,msg({t:'photo',lid,st:1}));setTimeout(()=>{m.st=2;upd(c.id,m)},1000);
  if(!quiet&&c.script==='anna'&&lid===LA.id)clientReply(c,'Классный ЖК! А там есть двушки? 😍',2400);
  else if(!quiet&&c.replies&&c.replies.length)clientReply(c,c.replies.shift(),2400)}
-function rejectSheet(c,m){
+function rejectSheet(c,m,lid,after){lid=lid||m.m.id;const incog=m.incog;
  const R=[['Дорого','budget'],['Не тот район','district'],['Ремонт / состояние','ren'],['Далеко от метро','metro'],['Без причины','']];
- sheet(`<div class="sg"><div class="h"><b>Почему не подходит?</b>Марта учтёт причину в следующих подборках для ${esc(gen(first(c)))} и похожих клиентов в Казани</div>${R.map(r=>`<button class="it" data-r="${r[1]}">${r[0]}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,async r=>{
-  if(r==null||r==='x')return;closeLayer();await removeMsg(c.id,m);const l=byId(m.m.id);
-  if(r)learned[r]=Math.min(2,(learned[r]||1)+.15);
-  push(c.id,msg({t:'sys',text:`Отклонено: ${l.title}${r?' · '+R.find(x=>x[1]===r)[0].toLowerCase():''}. Марта учтёт`}),{top:false});
+ sheet(`<div class="sg"><div class="h"><b>Почему не подходит?</b>${incog?'Это инкогнито-подбор: квартира уйдёт из подборки, но Марта не будет это запоминать':`Марта учтёт причину в следующих подборках для ${esc(gen(first(c)))} и похожих клиентов в Казани`}</div>${R.map(r=>`<button class="it" data-r="${r[1]}">${r[0]}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,async r=>{
+  if(r==null||r==='x'){closeLayer();after&&after(false);return}closeLayer();const l=byId(lid);
+  if(after){m.main=m.main.filter(x=>x.id!==lid);m.comp=m.comp.filter(x=>x.id!==lid);m.nMain=m.main.length;m.nComp=m.comp.length;m.total=Math.max(0,m.total-1);upd(c.id,m)}else await removeMsg(c.id,m);
+  if(r&&!incog)learned[r]=Math.min(2,(learned[r]||1)+.15);
+  push(c.id,msg({t:'sys',text:`Отклонено: ${l.title}${r?' · '+R.find(x=>x[1]===r)[0].toLowerCase():''}${incog?'':'. Марта учтёт'}`}),{top:false});after&&after(true);
  })}
-function resultsPanel(c,m){
- let sort='pct';
+function resultsPanel(c,m,st){
+ let sort=(st&&st.sort)||'pct';
  const draw=()=>{const f=sort==='pct'?(a,b)=>b.pct-a.pct:(a,b)=>byId(b.id).added-byId(a.id).added;const list=[...m.main].sort(f).concat([...m.comp].sort(f));
-  return`<div class="tabs" role="tablist" aria-label="Сортировка"><button data-t="pct" class="${sort==='pct'?'sel':''}">По совпадению</button><button data-t="date" class="${sort==='date'?'sel':''}">По дате появления</button></div><div class="bd">${list.length?list.map(x=>{const l=byId(x.id),sent=c.msgs.some(y=>y.t==='photo'&&y.lid===x.id),inq=(c.queue||[]).includes(x.id);return`<div class="pc"><div class="ph">${room(l.seed)}</div><div><div class="tt" style="font-weight:600;font-size:14.5px">${esc(l.title)} <span class="pct ${x.comp?'o':'g'}">${x.pct}%${x.comp?' · компромисс':''}</span></div><div style="font-weight:700;margin:2px 0 3px">${rub(l.price)} · ${l.floor}/${l.floors} эт.</div><div class="ad">Появилась ${ago(l.added)}</div><div class="rs">${x.bad.map(b=>`<div><span class="warn">△</span>${esc(b[1])}</div>`).join('')}${x.ok.slice(0,2).map(o=>`<div><span class="ok">✓</span>${esc(o)}</div>`).join('')}</div><div class="bt"><button class="sbtn ${sent?'g':inq?'q':''}" data-send="${x.id}" ${sent||inq?'disabled':''}>${sent?'✓ Отправлено':inq?'🕓 В очереди':'Отправить '+esc(dat(first(c)))}</button></div></div></div>`}).join(''):'<div class="empty" style="padding:30px 0">Нет вариантов</div>'}${m.total>list.length?`<div class="more">Показаны лучшие ${list.length} из ${m.total}. Компромиссы — ниже подходящих.</div>`:''}</div>`};
+  return`<div class="tabs" role="tablist" aria-label="Сортировка"><button data-t="pct" class="${sort==='pct'?'sel':''}">По совпадению</button><button data-t="date" class="${sort==='date'?'sel':''}">По дате появления</button></div><div class="bd">${list.length?list.map(x=>{const l=byId(x.id),sent=c.msgs.some(y=>y.t==='photo'&&y.lid===x.id),inq=(c.queue||[]).includes(x.id);return`<div class="pc"><div class="ph">${room(l.seed)}</div><div><div class="tt" style="font-weight:600;font-size:14.5px">${esc(l.title)} <span class="pct ${x.comp?'o':'g'}">${x.pct}%${x.comp?' · компромисс':''}</span></div><div style="font-weight:700;margin:2px 0 3px">${rub(l.price)} · ${l.floor}/${l.floors} эт.</div><div class="ad">Появилась ${ago(l.added)}</div><div class="rs">${x.bad.map(b=>`<div><span class="warn">△</span>${esc(b[1])}</div>`).join('')}${x.ok.slice(0,2).map(o=>`<div><span class="ok">✓</span>${esc(o)}</div>`).join('')}</div><div class="bt"><button class="sbtn ${sent?'g':inq?'q':''}" data-send="${x.id}" ${sent||inq?'disabled':''}>${sent?'✓ Отправлено':inq?'🕓 В очереди':'Отправить '+esc(dat(first(c)))}</button>${sent||inq?'':`<button class="sbtn g" data-rej="${x.id}">Отклонить</button>`}</div></div></div>`}).join(''):'<div class="empty" style="padding:30px 0">Нет вариантов</div>'}${m.total>list.length?`<div class="more">Показаны лучшие ${list.length} из ${m.total}. Компромиссы — ниже подходящих.</div>`:''}</div>`};
  panel(`Подборка · ${esc(c.name)}`,draw(),(e,root)=>{const t=e.target.closest('[data-t]');if(t){sort=t.dataset.t;root.querySelector('.inner').innerHTML=draw()}
+  const rj=e.target.closest('[data-rej]');if(rj){const sc=root.querySelector('.bd').scrollTop;rejectSheet(c,m,+rj.dataset.rej,()=>{if(m.total||m.main.length+m.comp.length){resultsPanel(c,m,{sort});const b=$('#layer .panel .bd');if(b)b.scrollTop=sc}});return}
   const s=e.target.closest('[data-send]');if(s&&!s.disabled){const now1=enqueue(c,+s.dataset.send);s.disabled=true;s.classList.add(now1?'g':'q');s.textContent=now1?'✓ Отправлено':'🕓 В очереди'}})}
 function passportSheet(c){const p=c.p,rows=[['Комнаты',roomsTxt(p.rooms),p.roomsHard?'h':'f'],['Бюджет','до '+rub(p.budget)+' (допуск 10%)','f']];
  if(p.complex)rows.push(['ЖК',p.complex,'h']);if(p.districts.length)rows.push(['Район',p.districts.join(', ')+(p.districtFlex?' или соседний':''),'f']);if(p.metroMax)rows.push(['Метро','до '+p.metroMax+' мин пешком','f']);
@@ -593,12 +604,13 @@ function passportSheet(c){const p=c.p,rows=[['Комнаты',roomsTxt(p.rooms),
 
 function martaMenu(c){
  const hb=$('#hm');hb.classList.add('open');const rc=hb.getBoundingClientRect();
- const items=[['find','Подбор',c.watch?'Изменить требования, пересчитать или остановить слежение':'Опишите требования клиента','<circle cx="10.5" cy="10.5" r="6" stroke="#fff" stroke-width="2.2" fill="none"/><path d="M15 15l4.5 4.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'],
-  ['note','Оставить комментарий',c.watch?'Марта пересчитает. Клиент не увидит':'Марта учтёт при подборе. Клиент не увидит','<path d="M5 5h14v10H10l-4 4v-4H5z" stroke="#fff" stroke-width="2" fill="none" stroke-linejoin="round"/>']];
- $('#layer').innerHTML=`<div class="dim clear"></div><div class="menu" role="menu" style="top:${rc.bottom+6}px;left:${Math.max(8,Math.min(innerWidth-298,rc.right-290))}px"><div class="mh" role="presentation">${logo(28)}<div><div class="lb">Статус Марты</div><div class="sl"><i class="sd ${c.watch?'on':''}"></i><span>${c.watch?'Следит за новыми объектами':'Не работает с клиентом'}</span></div></div></div>${items.map(i=>`<button class="mi" role="menuitem" data-k="${i[0]}"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24">${i[3]}</svg></span><span><b>${i[1]}</b><small>${i[2]}</small></span></button>`).join('')}</div>`;
+ const items=[['find','Подбор','','<circle cx="10.5" cy="10.5" r="6" stroke="#fff" stroke-width="2.2" fill="none"/><path d="M15 15l4.5 4.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'],
+  ['incog','Инкогнито-подбор','','<circle cx="7.5" cy="15" r="3.2" stroke="#fff" stroke-width="2" fill="none"/><circle cx="16.5" cy="15" r="3.2" stroke="#fff" stroke-width="2" fill="none"/><path d="M10.7 15h2.6M3 10.5h18M6 10.5l1.6-5h8.8l1.6 5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
+  ['note','Комментарий Марте','','<path d="M5 5h14v10H10l-4 4v-4H5z" stroke="#fff" stroke-width="2" fill="none" stroke-linejoin="round"/>']];
+ $('#layer').innerHTML=`<div class="dim clear"></div><div class="menu" role="menu" style="top:${rc.bottom+6}px;left:${Math.max(8,Math.min(innerWidth-298,rc.right-290))}px"><div class="mh" role="presentation">${logo(28)}<div><div class="lb">Статус Марты</div><div class="sl"><i class="sd ${c.watch?'on':''}"></i><span>${c.watch?'Следит за новыми объектами':'Не работает с клиентом'}</span></div></div></div>${items.map(i=>`<button class="mi" role="menuitem" data-k="${i[0]}"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24">${i[3]}</svg></span><span><b>${i[1]}</b>${i[2]?`<small>${i[2]}</small>`:''}</span></button>`).join('')}</div>`;
  const close=()=>{closeLayer();hb.classList.remove('open')};
  $('#layer .dim').onclick=close;
- $('#layer .menu').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;close();const k=b.dataset.k;if(k==='find')(c.watch?watchEdit(c):reqForm(c));if(k==='note')c.setMode(true);if(k==='pass')watchEdit(c)}}
+ $('#layer .menu').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;close();const k=b.dataset.k;if(k==='find')(c.watch?watchEdit(c):reqForm(c));if(k==='incog')reqForm(c,true);if(k==='note')c.setMode(true);if(k==='pass')watchEdit(c)}}
 function watchEdit(c){
  dock(c,'Подбор · '+esc(c.name),`<div><form class="form" id="wef"><div><label for="we">Какие новые объекты присылать — своими словами</label><textarea id="we" rows="2">${esc(c.reqText||'')}</textarea><div class="prev" id="wep"></div></div>${QC()}<div class="btnrow"><button class="bigbtn" type="submit" data-k="save" style="background:#7c5cf0">Сохранить</button><button class="bigbtn g" type="submit" data-k="rerun">Сохранить и пересчитать</button></div><button class="linkred" type="submit" data-k="stop">Перестать следить</button></form></div>`);
  const ta=$('#we'),pv=$('#wep');
@@ -613,17 +625,21 @@ function watchEdit(c){
   if(k==='rerun'){if(openId!==c.id)openChat(c.id);push(c.id,msg({t:'note',text:'Подбор: '+c.reqText}));setTimeout(()=>startSearch(c,{title:'Пересчитываю подборку',cost:12}),350)}
   else toast('Сохранено. Новые объекты — по обновлённым требованиям')})}
 const QG=[['Комнаты',['гостинка','студия','1-комн.','евро-2','2-комн.','евро-3','3-комн.','евро-4','4-комн.']],['Район',['Вахитовский','Ново-Савиновский','Советский','Приволжский','Московский','Авиастроительный','Кировский','можно соседний район']],['Ещё',['у метро','с котом','с собакой','с ребёнком','пара','парковка','не первый этаж']]];
-const QC=()=>QG.map(g=>`<div><div class="ql">${g[0]}</div><div class="qc">${g[1].map(q=>`<button type="button" data-q="${q}" aria-pressed="false">+ ${q}</button>`).join('')}</div></div>`).join('');
+const QC=()=>`<div><div class="ql">Бюджет</div><div class="bst"><button type="button" data-bud="-1" aria-label="Меньше на 5 000 ₽">−</button><span class="budv">не указан</span><button type="button" data-bud="1" aria-label="Больше на 5 000 ₽">+</button><small>шаг 5 000 ₽</small></div></div>`+QG.map(g=>`<div><div class="ql">${g[0]}</div><div class="qc">${g[1].map(q=>`<button type="button" data-q="${q}" aria-pressed="false">+ ${q}</button>`).join('')}</div></div>`).join('');
 const qRe=q=>new RegExp('(^|[\\s,;])'+q.replace(/\.$/,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\.?(?=$|[\\s,;])','i');
 function addQ(ta,q){const re=qRe(q),v=ta.value;
  if(re.test(v)){ta.value=v.replace(re,'$1').replace(/\s*,\s*(,\s*)+/g,', ').replace(/^[\s,]+|[\s,]+$/g,'').replace(/\s{2,}/g,' ');return}
  ta.value=(v.trim()?v.trim().replace(/[.,]$/,'')+', ':'')+q}
-function syncQ(form,ta){form.querySelectorAll('[data-q]').forEach(b=>{const on=qRe(b.dataset.q).test(ta.value);b.classList.toggle('qon',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'+ ')+b.dataset.q})}
+function syncQ(form,ta){const bv=form.querySelector('.budv');if(bv){const v=curBud(ta);bv.textContent=v?'до '+rub(v):'не указан';bv.classList.toggle('qon',!!v)}form.querySelectorAll('[data-q]').forEach(b=>{const on=qRe(b.dataset.q).test(ta.value);b.classList.toggle('qon',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'✓ ':'+ ')+b.dataset.q})}
+const budRe=/до\s*\d[\d\s]{0,7}\s*(тыс\.?|к\b|т\.|₽|руб\.?|р\b)?/i;
+function curBud(ta){const m=ta.value.match(budRe);if(!m)return 0;let v=parseInt(m[0].replace(/\D/g,''));if(v<1000)v*=1000;return v}
+function setBud(ta,d){let v=curBud(ta);v=v?Math.round(v/5000)*5000+d*5000:30000;v=Math.max(15000,Math.min(200000,v));const t='до '+rub(v);
+ ta.value=budRe.test(ta.value)?ta.value.replace(budRe,t+' '):(ta.value.trim()?ta.value.trim().replace(/[.,]$/,'')+', ':'')+t;ta.value=ta.value.replace(/\s+,/g,',').replace(/\s{2,}/g,' ').trim()}
 function bindQ(form,ta,show){
- form.addEventListener('click',e=>{const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();syncQ(form,ta)}});
+ form.addEventListener('click',e=>{const bb=e.target.closest('[data-bud]');if(bb){setBud(ta,+bb.dataset.bud);show();syncQ(form,ta);return}const q=e.target.closest('[data-q]');if(q){addQ(ta,q.dataset.q);show();syncQ(form,ta)}});
  ta.addEventListener('input',()=>syncQ(form,ta));syncQ(form,ta)}
-function reqForm(c){
- dock(c,'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf"><div><label for="rq">Требования клиента — своими словами</label><textarea id="rq" rows="2" placeholder="Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка">${esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
+function reqForm(c,incog){
+ dock(c,incog?'Инкогнито-подбор':'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf">${incog?'<div class="incn">Разовый подбор: Марта не запомнит эти требования, не привяжет их к клиенту и не будет по ним следить. Основной подбор не изменится.</div>':''}<div><label for="rq">${incog?'Что ищем — своими словами':'Требования клиента — своими словами'}</label><textarea id="rq" rows="2" placeholder="${incog?'Например: для дочери, студия в ЖК «Мой ритм» до 35 000 ₽':'Например: двушка до 50 000 ₽ у метро, пара без животных, важна парковка'}">${incog?'':esc(c.reqText||'')}</textarea><div class="prev" id="rqp"></div></div>${QC()}<button class="bigbtn" type="submit" style="background:#7c5cf0">Подобрать</button></form></div>`);
  const ta=$('#rq'),pv=$('#rqp');
  const read=()=>{const base=P({rooms:RC.slice(),budget:0,districtFlex:false});const{p}=parse(ta.value,base);if(/соседн|любой район|другой район/.test(ta.value.toLowerCase()))p.districtFlex=true;return p};
  const show=()=>{const v=ta.value.trim();if(!v){pv.innerHTML='';return}const p=read();pv.innerHTML=`<div style="font-size:12.5px;color:var(--sub);margin-bottom:5px">Марта поняла:</div><div class="chips">${chipsOf(p).filter(x=>!/^до 0/.test(x)).map(x=>`<span class="chip">✓ ${esc(x)}</span>`).join('')}${p.budget?'':'<span class="chip q">бюджет не указан</span>'}</div>`};
@@ -631,6 +647,7 @@ function reqForm(c){
  bindQ($('#rqf'),ta,show);
  $('#rqf').addEventListener('submit',e=>{e.preventDefault();const v=ta.value.trim();if(!v){ta.focus();return}const p=read();
   if(!p.budget){pv.insertAdjacentHTML('beforeend','<div class="err" style="margin-top:6px">Укажите бюджет, например «до 45 000 ₽»</div>');return}
+  if(incog){closeLayer();push(c.id,msg({t:'note',text:'Инкогнито: '+v}));setTimeout(()=>startSearch(c,{p,incog:true,title:'Инкогнито-подбор',doneTitle:'Инкогнито-подбор готов',cost:12}),350);return}
   closeLayer();c.p=p;c.reqText=v;const was=c.watch;c.watch=true;
   if(!was&&openId===c.id){openChat(c.id)}
   push(c.id,msg({t:'note',text:'Подбор: '+v}));setTimeout(()=>startSearch(c,{title:'Ищу квартиры для '+gen(first(c)),cost:12}),350)})}
