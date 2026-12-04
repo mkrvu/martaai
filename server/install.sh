@@ -77,10 +77,38 @@ Restart=always
 WantedBy=multi-user.target
 EOF
 
+# автообновление: раз в 5 минут забирает код из GitHub и перезапускает сервер, если что-то изменилось
+cat > /usr/local/bin/marta-update <<'EOF'
+#!/bin/sh
+cd /opt/marta || exit 0
+OLD=$(git rev-parse HEAD)
+git fetch -q origin main && git reset -q --hard origin/main
+[ "$OLD" != "$(git rev-parse HEAD)" ] && systemctl restart marta
+exit 0
+EOF
+chmod +x /usr/local/bin/marta-update
+cat > /etc/systemd/system/marta-update.service <<'EOF'
+[Unit]
+Description=Marta auto-update
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/marta-update
+EOF
+cat > /etc/systemd/system/marta-update.timer <<'EOF'
+[Unit]
+Description=Marta auto-update every 5 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+EOF
+
 if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
 
 systemctl daemon-reload
 systemctl enable -q marta caddy
+systemctl enable -q --now marta-update.timer
 systemctl restart marta caddy
 sleep 3
 # токен и ник уже в базе — убираем их из файла

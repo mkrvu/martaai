@@ -147,7 +147,13 @@ async function startBot() {
     await tg('deleteWebhook', {});
     tgState.error = null;
     poll();
-  } catch (e) { tgState.error = e.message; setTimeout(startBot, 30e3); }
+  } catch (e) {
+    const c = e.cause && (e.cause.code || e.cause.message);
+    tgState.error = /Unauthorized|Not Found/i.test(e.message) ? 'неверный токен бота (' + e.message + ')'
+      : 'нет связи с api.telegram.org (' + e.message + (c ? ': ' + c : '') + ')';
+    console.error('Бот не запустился:', tgState.error);
+    setTimeout(startBot, 15e3);
+  }
 }
 
 /* ---------- HTTP ---------- */
@@ -197,12 +203,12 @@ http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    if (p === '/api/health') return send(res, 200, { ok: true }, req);
+    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
 
     // ---- вход через бота ----
     if (p === '/api/auth/start' && req.method === 'POST') {
       if (tooMany(ip, 20)) return send(res, 429, { error: 'Слишком часто. Подождите минуту' }, req);
-      if (!tgState.bot) return send(res, 503, { error: 'Бот ещё не запущен на сервере' }, req);
+      if (!tgState.bot) return send(res, 503, { error: 'Бот не запущен на сервере: ' + (tgState.error || 'запускается') }, req);
       const code = crypto.randomBytes(18).toString('base64url');
       logins.set(code, { created: Date.now(), status: 'wait' });
       return send(res, 200, { code, bot: tgState.bot.username, url: `https://t.me/${tgState.bot.username}?start=login_${code}`, ttl: LOGIN_TTL }, req);
