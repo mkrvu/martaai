@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#000000">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Марта — демо</title>
 <style>
@@ -19,7 +20,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .app{position:fixed;inset:0;display:flex;overflow:hidden}
 /* list */
-.list{width:380px;flex:none;display:flex;flex-direction:column;border-right:.5px solid var(--sep);background:#000;position:relative}
+.list{width:380px;flex:none;display:flex;flex-direction:column;overflow:hidden;border-right:.5px solid var(--sep);background:#000;position:relative}
 .lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
 .pill{background:#1c1c1e;border-radius:20px;padding:9px 15px;font-size:16px;font-weight:500;min-height:40px}
 .pill.demo{background:linear-gradient(135deg,#7c5cf0,#5b6cf2);display:flex;align-items:center;gap:6px}
@@ -28,7 +29,28 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .search{margin:8px 14px;background:var(--panel);border-radius:11px;height:38px;display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--sub)}
 .search input{flex:1;background:none;border:0;color:#fff;font-size:16px;outline:none}
 .search input::placeholder{color:var(--sub)}
-.rows{flex:1;overflow-y:auto;position:relative}
+.rows{flex:1;overflow-y:auto;position:relative;padding-bottom:92px}
+.view{flex:1;display:flex;flex-direction:column;min-height:0}.view[hidden]{display:none}
+.tabbar{position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:34px;z-index:4}
+.tab{position:relative;width:104px;height:58px;border-radius:29px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10.5px;font-weight:600;color:#fff;transition:background .2s,color .2s}
+.tab.sel{background:rgba(255,255,255,.13);color:var(--blue)}.tab:active{transform:scale(.96)}
+.tab .ti2{position:relative;height:30px;display:flex;align-items:center}
+.tab .tb{position:absolute;top:-3px;left:19px;min-width:19px;height:19px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #1c1c1e}
+.tab .tb[hidden]{display:none}
+.pav{border-radius:50%;background:linear-gradient(135deg,#ffcd6a,#ff885e);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center}
+.pav.sm{width:27px;height:27px;font-size:11px}.tab.sel .pav.sm{box-shadow:0 0 0 2px var(--blue)}
+.pf{flex:1;overflow-y:auto;padding:0 16px 100px}
+.pf .top{text-align:center;padding:26px 0 18px}.pf .pav.lg{width:96px;height:96px;font-size:34px;margin:0 auto 10px}
+.pf .top b{display:block;font-size:22px}.pf .top span{color:var(--sub);font-size:15px}
+.pf h3{font-size:13px;font-weight:500;text-transform:none;color:var(--sub);margin:18px 4px 7px}
+.grp{background:var(--panel);border-radius:14px;padding:12px}
+.seg{display:flex;background:rgba(118,118,128,.24);border-radius:9px;padding:2px}.seg button{flex:1;min-height:32px;border-radius:7px;font-size:14px;font-weight:500}.seg button.sel{background:#636366;color:#fff}
+.pvw{height:150px;border-radius:12px;background:var(--wall);position:relative;overflow:hidden;padding:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;margin-bottom:12px}
+.pb{position:relative;max-width:75%;padding:6px 10px;border-radius:16px;font-size:14px;line-height:18px}.pb.in{background:var(--in);align-self:flex-start;border-bottom-left-radius:5px}.pb.out{background:linear-gradient(160deg,var(--out1),var(--out2));color:#fff;align-self:flex-end;border-bottom-right-radius:5px}
+.accs{display:flex;gap:10px;flex-wrap:wrap}.acc{width:36px;height:36px;border-radius:50%;position:relative}.acc.sel{box-shadow:0 0 0 2px var(--panel),0 0 0 4px currentColor}
+.walls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.wl{aspect-ratio:3/4;border-radius:10px;position:relative;overflow:hidden;font-size:12px;font-weight:500;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.wl.sel{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--blue)}.wl.gal{background:rgba(118,118,128,.24);flex-direction:column;justify-content:center;gap:4px;color:var(--blue);text-shadow:none;padding:0}
+.pf .pnote{color:var(--sub);font-size:12.5px;text-align:center;margin-top:22px}
 .row{display:flex;gap:11px;padding-left:10px;height:76px;align-items:center;cursor:pointer;position:relative;background:#000;width:100%;text-align:left}
 .row:hover{background:#0f0f10}.row.active{background:#1c1c1e}
 .row .meta{flex:1;height:100%;display:flex;flex-direction:column;justify-content:center;padding-right:12px;border-bottom:.5px solid var(--sep)}
@@ -39,16 +61,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .row .pv{color:var(--sub);font-size:14.5px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .row .pv b{color:var(--marta);font-weight:500}.row .pv i{font-style:normal;color:#fff}.row .pv u{text-decoration:none;color:var(--blue)}
 .badge{min-width:21px;height:21px;border-radius:11px;background:var(--blue);font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px;flex:none;margin-top:5px;animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
-.badge.m{background:#7c5cf0}
+.badge.bm{background:#7c5cf0}.bdg{display:flex;gap:4px;flex:none}
 .ring{width:19px;height:19px;border-radius:50%;border:2.5px solid #3a3150;border-top-color:var(--marta);flex:none;margin-top:5px;animation:spin .8s linear infinite}
 .chip-ai{font-size:11px;font-weight:600;color:var(--marta);background:var(--martaBg);border-radius:5px;padding:1px 5px}
 .ok{color:var(--green)}.warn{color:var(--orange)}
-.foot{font-size:12.5px;color:#5a5a5e;padding:8px 14px 12px;text-align:center}
+
 .av{border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;position:relative}
 .on{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:var(--green);border:2.5px solid #000}
 /* chat */
-.pane{flex:1;display:flex;flex-direction:column;position:relative;background:radial-gradient(1100px 700px at 85% 5%,#2b2350 0%,transparent 60%),radial-gradient(900px 600px at 10% 95%,#13283d 0%,transparent 60%),#0d0d14}
-.pane::before{content:"";position:absolute;inset:0;opacity:.07;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M14 20h18v14H14zM17 20v-5h12v5'/%3E%3Ccircle cx='82' cy='26' r='9'/%3E%3Cpath d='M78 26l3 3 5-6'/%3E%3Cpath d='M20 82l10-9 10 9v14H20z'/%3E%3Cpath d='M84 80c6-8 16 0 6 10l-6 6-6-6c-10-10 0-18 6-10z'/%3E%3Cpath d='M56 54l4 8 8 1-6 5 2 8-8-4-8 4 2-8-6-5 8-1z'/%3E%3C/g%3E%3C/svg%3E")}
+.pane{flex:1;display:flex;flex-direction:column;position:relative;background:var(--wall,radial-gradient(1100px 700px at 85% 5%,#2b2350 0%,transparent 60%),radial-gradient(900px 600px at 10% 95%,#13283d 0%,transparent 60%),#0d0d14)}
+.pane::before,.pvw::before{content:"";position:absolute;inset:0;opacity:var(--patop,.07);pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M14 20h18v14H14zM17 20v-5h12v5'/%3E%3Ccircle cx='82' cy='26' r='9'/%3E%3Cpath d='M78 26l3 3 5-6'/%3E%3Cpath d='M20 82l10-9 10 9v14H20z'/%3E%3Cpath d='M84 80c6-8 16 0 6 10l-6 6-6-6c-10-10 0-18 6-10z'/%3E%3Cpath d='M56 54l4 8 8 1-6 5 2 8-8-4-8 4 2-8-6-5 8-1z'/%3E%3C/g%3E%3C/svg%3E")}
+html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:invert(1)}
 .chead{position:absolute;left:0;right:0;top:0;height:72px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;z-index:3;pointer-events:none;background:linear-gradient(rgba(13,13,20,.85),rgba(13,13,20,.55) 60%,transparent)}
 .chead>*{pointer-events:auto}
 .glass{background:rgba(44,44,48,.72);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:.5px solid rgba(255,255,255,.1);box-shadow:0 4px 16px rgba(0,0,0,.25)}
@@ -221,11 +244,37 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .b,.note{max-width:84%}.mrow{max-width:96%}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== light theme ===== */
+html[data-theme=light] .badge{color:#fff}html[data-theme=light] .b.out,html[data-theme=light] .sbtn,html[data-theme=light] .bigbtn{color:#fff}html[data-theme=light] .kbb.pr{background:rgba(124,92,240,.88)}html[data-theme=light] .kbb.pr:hover{background:rgba(124,92,240,1)}html[data-theme=light] .banner .bt2{color:#6b6b70}
+html[data-theme=light]{color-scheme:light;--bg:#fff;--panel:#fff;--sep:rgba(60,60,67,.2);--sub:#8a8a8e;--in:#fff;--marta:#6d4ee0;--martaBg:#ece6ff}
+html[data-theme=light],html[data-theme=light] body{background:#f2f2f7;color:#000}
+html[data-theme=light] .list,html[data-theme=light] .row{background:#fff}html[data-theme=light] .list{border-color:var(--sep)}html[data-theme=light] #vProfile{background:#f2f2f7}
+html[data-theme=light] .row:hover{background:#f4f4f7}html[data-theme=light] .row.active{background:#e9e9f0}html[data-theme=light] .row .pv i{color:#000}html[data-theme=light] .on{border-color:#fff}
+html[data-theme=light] .pill{background:#e9e9ee}html[data-theme=light] .pill.demo{color:#fff}html[data-theme=light] .round.rf{background:#e9e9ee}html[data-theme=light] .round.rf svg{stroke:#000}
+html[data-theme=light] .search{background:#e9e9ee}html[data-theme=light] .search input,html[data-theme=light] .field input,html[data-theme=light] .form input,html[data-theme=light] .form textarea{color:#000}
+html[data-theme=light] .glass,html[data-theme=light] .hm{background:rgba(255,255,255,.78);border-color:rgba(0,0,0,.07);box-shadow:0 4px 16px rgba(0,0,0,.08)}
+html[data-theme=light] .chead{background:linear-gradient(rgba(242,242,247,.7),rgba(242,242,247,.35) 60%,transparent)}html[data-theme=light] .chead .back{color:#000}html[data-theme=light] .hm .wd{border-color:#fff}
+html[data-theme=light] .menu,html[data-theme=light] .sg,html[data-theme=light] .banner,html[data-theme=light] .toast{background:rgba(255,255,255,.97);color:#000;box-shadow:0 10px 30px rgba(0,0,0,.15)}html[data-theme=light] .sg .h b{color:#000}
+html[data-theme=light] .qc button,html[data-theme=light] .bigbtn.g,html[data-theme=light] .sbtn.g{background:#e9e9ee;color:#000}html[data-theme=light] .qc button:hover{background:#dedee3}html[data-theme=light] .qc button.qon{background:#7c5cf0;color:#fff}
+html[data-theme=light] .qbar,html[data-theme=light] .inbar{background:rgba(247,247,250,.94)}html[data-theme=light] .field{background:#fff;border-color:#d1d1d6}
+html[data-theme=light] .form input,html[data-theme=light] .form textarea{background:#f2f2f7;border-color:#d1d1d6}
+html[data-theme=light] .datechip,html[data-theme=light] .sys{background:rgba(0,0,0,.2);color:#fff}
+html[data-theme=light] .b.in,html[data-theme=light] .typingb,html[data-theme=light] .m{color:#000}html[data-theme=light] .m{box-shadow:inset 0 0 0 1px rgba(124,92,240,.25),0 1px 1px rgba(0,0,0,.06)}html[data-theme=light] .b.in{box-shadow:0 1px 1px rgba(0,0,0,.06)}
+html[data-theme=light] .kbb{background:rgba(0,0,0,.2);color:#fff}html[data-theme=light] .kbb:hover{background:rgba(0,0,0,.28)}
+html[data-theme=light] .rs{color:#3a3a3c}html[data-theme=light] .chip{background:rgba(124,92,240,.12);color:#5b3fd0}html[data-theme=light] .chip.q{background:rgba(0,0,0,.05);color:#6b6b70}
+html[data-theme=light] .sugg button{background:rgba(124,92,240,.12);color:#5b3fd0}html[data-theme=light] .mode{color:#5b3fd0}
+html[data-theme=light] .panel,html[data-theme=light] .dock{background:#fff;color:#000}html[data-theme=light] .dock .grab{background:#c7c7cc}html[data-theme=light] .dock .x{background:#efeff4}
+html[data-theme=light] .tabs{background:#e9e9ee}html[data-theme=light] .tabs button.sel,html[data-theme=light] .seg button.sel{background:#fff;color:#000;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+html[data-theme=light] .prog{background:rgba(0,0,0,.08)}html[data-theme=light] .mini{border-color:rgba(0,0,0,.08)}html[data-theme=light] .ring{border-color:#e0d8ff;border-top-color:var(--marta)}html[data-theme=light] .pct.g{color:#1f9d4a}
+html[data-theme=light] .tab{color:#000}html[data-theme=light] .tab.sel{background:rgba(0,0,0,.06);color:var(--blue)}html[data-theme=light] .tab .tb{border-color:#fff}
+html[data-theme=light] .menu .mh{background:rgba(124,92,240,.1)}
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <div class="list">
+   <div class="view" id="vChats">
     <div class="lhead">
       <button class="pill demo" id="demoBtn" aria-label="Демо-события">▶ Демо</button>
       <div class="ltitle">Чаты</div>
@@ -233,7 +282,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     </div>
     <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><input id="q" placeholder="Поиск клиента" autocomplete="off"></div>
     <div class="rows" id="rows"></div>
-    <div class="foot">Демо-данные: 1 000 вымышленных квартир в Казани</div>
+   </div>
+   <div class="view" id="vProfile" hidden></div>
+   <nav class="tabbar glass" aria-label="Разделы">
+    <button class="tab sel" data-tab="chats" aria-label="Чаты"><span class="ti2"><svg width="28" height="28" viewBox="0 0 28 28" fill="currentColor"><path d="M14 4C8 4 3.5 8 3.5 13c0 2.6 1.2 4.9 3.2 6.6-.2 1.6-1 3.2-2.2 4.2 2.3.2 4.6-.6 6.2-1.8 1.1.3 2.2.5 3.3.5 6 0 10.5-4 10.5-9.5S20 4 14 4z"/></svg><span class="tb" id="tabBadge" hidden></span></span>Чаты</button>
+    <button class="tab" data-tab="profile" aria-label="Профиль"><span class="ti2"><span class="pav sm">АГ</span></span>Профиль</button>
+   </nav>
     <div class="hint" id="hint">«Демо» имитирует события: новую квартиру в CRM, нового клиента, ответ клиента. А Марту в чате клиента зовите кнопкой справа вверху.</div>
   </div>
   <div class="pane" id="pane"></div>
@@ -355,13 +409,13 @@ function chipsOf(p){const c=[roomsTxt(p.rooms),'до '+rub(p.budget)];if(p.compl
 /* ============ state ============ */
 let balance=4230,openId=null,seq=1,mode=false,filter='';
 const C={},order=[];
-function addChat(c,top){c.msgs=c.msgs||[];c.unread=c.unread||0;C[c.id]=c;top?order.splice(1,0,c.id):order.push(c.id)}
+function addChat(c,top){c.msgs=c.msgs||[];c.unread=c.unread||0;c.mUnread=c.mUnread||0;C[c.id]=c;top?order.splice(1,0,c.id):order.push(c.id)}
 const P=(o)=>Object.assign({rooms:[1],budget:40000,pets:null,kids:0,people:1,districts:[],districtFlex:true,metroMax:0,parking:false,notFirst:false,complex:null,cheaper:false},o);
 const msg=o=>Object.assign({id:seq++,time:o.time||now()},o);
 addChat({id:'marta',marta:true,name:'Марта',pv:'Спросите о любом клиенте',time:'',msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:'09:00',html:`Доброе утро, Айгуль! Сводка на сегодня:<br>• <b>2 новых объекта</b> подошли Анне Морозовой<br>• новый клиент <b>Максим Лебедев</b> ещё без подборки`})]});
 const anna=P({rooms:[1],budget:40000,pets:'cat',metroMax:10,districts:['Ново-Савиновский']});
 const mA=match(anna,LA),mB=match(anna,LB);
-addChat({id:'anna',ini:'АМ',c:'pink',name:'Анна Морозова',online:true,p:anna,watch:true,reqText:'1-комн. до 40 000 ₽, с котом, у метро, Ново-Савиновский',unread:2,msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'in',text:'Здравствуйте! Ищу однушку до 40 000 ₽, у меня кот 🐈 Желательно рядом с метро, Ново-Савиновский',time:'10:12'}),msg({t:'out',text:'Добрый день, Анна! Пришлю варианты сегодня 👍',time:'10:14',st:2}),msg({t:'res',title:'Новые квартиры',main:[mA],comp:[mB],nMain:1,nComp:1,total:2,time:'10:24'})],script:'anna'});
+addChat({id:'anna',ini:'АМ',c:'pink',name:'Анна Морозова',online:true,p:anna,watch:true,reqText:'1-комн. до 40 000 ₽, с котом, у метро, Ново-Савиновский',mUnread:1,unread:1,msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'in',text:'Здравствуйте! Ищу однушку до 40 000 ₽, у меня кот 🐈 Желательно рядом с метро, Ново-Савиновский',time:'10:12'}),msg({t:'out',text:'Добрый день, Анна! Пришлю варианты сегодня 👍',time:'10:14',st:2}),msg({t:'res',title:'Новые квартиры',main:[mA],comp:[mB],nMain:1,nComp:1,total:2,time:'10:24'}),msg({t:'in',text:'Добрый! Если что-то появится, можно смотреть сегодня после 18:00',time:'10:40'})],script:'anna'});
 addChat({id:'maxim',ini:'МЛ',c:'violet',name:'Максим Лебедев',unread:1,msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'in',text:'Здравствуйте! Хочу снять двушку до 50 000 ₽ у метро. Жить буду с женой, животных нет.',time:'10:31'})],replies:['Супер, спасибо! Первый вариант нравится 🔥','А показ на этой неделе возможен?']});
 addChat({id:'ilya',ini:'ИВ',c:'blue',name:'Илья Волков',p:P({rooms:[1],budget:36000,districts:['Ново-Савиновский'],metroMax:10}),reqText:'1-комн. до 36 000 ₽, Ново-Савиновский, у метро',msgs:[msg({t:'date',text:'4 февраля'}),msg({t:'photo',lid:LI.id,time:'17:40',st:2}),msg({t:'in',text:'Спасибо огромное, всё отлично! Буду вас рекомендовать 🙌',time:'18:02'}),msg({t:'out',text:'И вам спасибо за доверие!',time:'18:05',st:2})],replies:['Здравствуйте! Хотим переехать поближе к работе — поможете снова найти квартиру?']});
 addChat({id:'kamila',ini:'КГ',c:'cyan',name:'Камила Гарипова',unread:2,msgs:[msg({t:'date',text:'Вчера'}),msg({t:'in',text:'Здравствуйте! Нужна студия или однушка до 30 000, Московский район',time:'19:20'}),msg({t:'in',text:'А можно с небольшой собакой? Она спокойная 🐶',time:'19:21'})],replies:['Спасибо! А можно посмотреть завтра вечером?']});
@@ -375,10 +429,11 @@ function pvOf(m){if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы:
  const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?'нашла '+m.found+' квартир':'подбираю квартиры…');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
 
 /* ============ list ============ */
-function renderList(){
+function renderList(){tabBadge();
  const rows=$('#rows'),first=new Map([...rows.children].map(e=>[e.dataset.id,e.getBoundingClientRect().top]));
  rows.innerHTML=order.filter(id=>!filter||C[id].name.toLowerCase().includes(filter)).map(id=>{const c=C[id];
-  const right=c.busy?'<span class="ring"></span>':c.unread?`<span class="badge ${c.marta||c.mUnread?'m':''}">${c.unread}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
+  const bd=(c.mUnread?`<span class="badge bm">${c.mUnread}</span>`:'')+(c.unread?`<span class="badge">${c.unread}</span>`:'');
+  const right=c.busy?'<span class="ring"></span>':bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
   const tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.dbl}</span>`:'';
   return`<button class="row ${id===openId?'active':''}" data-id="${id}">${av(c)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.watch?`<span class="wb" data-w="${id}" title="Марта следит за новыми объектами — изменить" aria-label="Марта следит за новыми объектами"></span>`:''}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button>`}).join('');
@@ -429,7 +484,8 @@ function mHTML(c,m){
 
 function push(cid,m,o={}){
  const c=C[cid];c.msgs.push(m);if(m.t!=='date'){c.pv=pvOf(m);c.time=m.time}
- if(m.t!=='date'&&m.t!=='sys'&&m.t!=='out'&&m.t!=='note'&&m.t!=='photo'&&!c.marta||c.marta&&m.t==='marta'){if(cid!==openId){c.unread++;if(m.t!=='in')c.mUnread=1}}
+ if(cid!==openId&&!o.merged){if(m.t==='in'&&!c.marta)c.unread++;else if(c.marta?m.t==='marta':['res','lst','marta'].includes(m.t))c.mUnread=(c.mUnread||0)+1}
+ else if(cid!==openId&&o.merged&&!c.mUnread)c.mUnread=1;
  if(o.top!==false&&!c.marta){order.splice(order.indexOf(cid),1);order.splice(1,0,cid)}
  if(cid===openId){const w=$('#wrap');w.querySelector('.empty')?.remove();const tb=$('#tb');w.insertAdjacentHTML('beforeend',mHTML(c,m));const el=w.lastElementChild;el.classList.add('enter');if(tb)w.appendChild(tb);scrollDown()}
  renderList();return m}
@@ -583,7 +639,7 @@ function reqForm(c){
 function answer(q){q=q.toLowerCase();const cl=order.filter(id=>!C[id].marta);
  if(/давно|подбор/.test(q))return`Больше 5 дней без новых вариантов:<br>• <b>Камила Гарипова</b> — студия/1-комн. до 30 000 ₽ с собакой. Собственников с собаками мало, предлагаю расширить на соседние районы.<br>• <b>Денис Орлов</b> — отправляли варианты вчера, ответ ещё не дал.`;
  if(/сколько|клиент/.test(q))return`В работе <b>${cl.length} клиентов</b>, по ${cl.filter(id=>C[id].msgs.some(m=>m.t==='res'||m.t==='lst')).length} есть подборки. На сопровождении — ${cl.filter(id=>C[id].watch).length}: по ним новые объекты из CRM проверяю сразу.`;
- if(/сводк|утр|что нового/.test(q))return`Сейчас:<br>• в базе ${L.length.toLocaleString('ru-RU')} объектов<br>• ${order.filter(id=>C[id].unread).length} чатов с непрочитанными`;
+ if(/сводк|утр|что нового/.test(q))return`Сейчас:<br>• в базе ${L.length.toLocaleString('ru-RU')} объектов<br>• ${order.filter(id=>C[id].unread||C[id].mUnread).length} чатов с непрочитанными`;
  return'В демо я отвечаю на вопросы про сводку, подборки и клиентов. В рабочей версии — на любой вопрос по базе агентства.'}
 
 /* ============ demo events ============ */
@@ -596,8 +652,13 @@ function newListing(n=1){
  const hits=new Map();for(const l of ls)for(const id of order){const x=C[id];if(!x.watch)continue;const r=match(x.p,l);if(r&&r.pct>=78){if(!hits.has(x))hits.set(x,[]);hits.get(x).push(r)}}
  toast(n>1?`В CRM ${n} новых объекта. Проверяю клиентов на сопровождении…`:`В CRM новый объект: ${ls[0].title}. Проверяю клиентов…`);
  setTimeout(()=>{if(!hits.size){toast('Никому из клиентов на сопровождении не подошло');return}
-  for(const[x,rs]of hits){rs.sort((a,b)=>b.pct-a.pct);
-   if(rs.length===1){push(x.id,msg({t:'lst',m:rs[0],notify:true}));if(x.id!==openId)banner(x,`новая квартира, ${rs[0].pct}% совпадения`)}
+  for(const[x,rs0]of hits){
+   // fold into the previous "new listings" selection, if there is one
+   const prev=[...x.msgs].reverse().find(q=>q.t==='res'&&q.title==='Новые квартиры'||q.t==='lst'&&q.notify);let rs=rs0,merged=false;
+   if(prev){const old=prev.t==='lst'?[prev.m]:[...prev.main,...prev.comp];rs=[...old.filter(o=>!rs0.some(q=>q.id===o.id)),...rs0];merged=true;removeMsg(x.id,prev)}
+   rs.sort((a,b)=>b.pct-a.pct);
+   if(merged){const main=rs.filter(q=>!q.comp),comp=rs.filter(q=>q.comp);push(x.id,msg({t:'res',title:'Новые квартиры',main,comp,nMain:main.length,nComp:comp.length,total:rs.length}),{merged:true});if(x.id!==openId)banner(x,`новые квартиры: ${rs.length}`)}
+   else if(rs.length===1){push(x.id,msg({t:'lst',m:rs[0],notify:true}));if(x.id!==openId)banner(x,`новая квартира, ${rs[0].pct}% совпадения`)}
    else{const main=rs.filter(q=>!q.comp),comp=rs.filter(q=>q.comp);push(x.id,msg({t:'res',title:'Новые квартиры',main,comp,nMain:main.length,nComp:comp.length,total:rs.length}));if(x.id!==openId)banner(x,`${rs.length} новые квартиры`)}}
   spend(hits.size)},1300)}
 function newClientForm(){
@@ -628,6 +689,37 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
   if(atBottom)ms.scrollTop=ms.scrollHeight};
  vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()})();
 document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewport)window.scrollTo(0,0)},50));
+
+/* ============ tab bar + profile (appearance) ============ */
+function tabBadge(){const b=$('#tabBadge');if(!b)return;const n=order.reduce((a,id)=>a+(C[id].unread||0)+(C[id].mUnread||0),0);b.hidden=!n;b.textContent=n}
+const ACC={lilac:['Сиреневый','#7b5cf0','#5b6cf2'],blue:['Синий','#3e88f7','#2a6fe0'],green:['Зелёный','#34b36a','#1f9a74'],orange:['Оранжевый','#f59a3c','#e8613a'],pink:['Розовый','#e255a1','#b84fd6'],graphite:['Графит','#6b7280','#4b5160']};
+const RG=(a,b,c)=>`radial-gradient(1100px 700px at 85% 5%,${a} 0%,transparent 60%),radial-gradient(900px 600px at 10% 95%,${b} 0%,transparent 60%),${c}`;
+const WALL={w1:['Сирень',RG('#2b2350','#13283d','#0d0d14'),RG('#e3d9ff','#d3e9ff','#f1eefa')],w2:['Океан',RG('#123b66','#0b4a52','#06111c'),RG('#c9e0ff','#c8f1f0','#eaf3fb')],w3:['Лес',RG('#174a37','#2f4a16','#07130e'),RG('#cdeedd','#e3f1c7','#eef7f0')],w4:['Закат',RG('#5a2340','#5a3a14','#140a0e'),RG('#ffd6e4','#ffe5c2','#fbf0ee')],w5:['Графит',RG('#26262c','#1d1d22','#0e0e10'),RG('#e4e4ea','#ececf0','#f4f4f6')]};
+let UI={theme:'dark',accent:'lilac',wall:'w1',custom:null};try{Object.assign(UI,JSON.parse(localStorage.getItem('marta-ui')||'{}'))}catch(e){}
+const saveUI=()=>{try{localStorage.setItem('marta-ui',JSON.stringify(UI));return true}catch(e){return false}};
+const wallCss=k=>k==='custom'&&UI.custom?`url("${UI.custom}") center/cover no-repeat,#000`:WALL[k in WALL?k:'w1'][UI.theme==='light'?2:1];
+function applyUI(){const R=document.documentElement;R.dataset.theme=UI.theme;const a=ACC[UI.accent]||ACC.lilac;R.style.setProperty('--out1',a[1]);R.style.setProperty('--out2',a[2]);
+ R.style.setProperty('--wall',wallCss(UI.wall));R.style.setProperty('--patop',UI.wall==='custom'&&UI.custom?0:UI.theme==='light'?.06:.07);
+ document.querySelector('meta[name=theme-color]')?.setAttribute('content',UI.theme==='light'?'#ffffff':'#000000')}
+function renderProfile(){const v=$('#vProfile');
+ v.innerHTML=`<div class="lhead"><span style="width:40px"></span><div class="ltitle">Профиль</div><span style="width:40px"></span></div><div class="pf">
+ <div class="top"><div class="pav lg">АГ</div><b>Айгуль Галиева</b><span>Риелтор · аренда, Казань</span></div>
+ <h3>ТЕМА</h3><div class="grp"><div class="seg" role="radiogroup" aria-label="Тема">${[['dark','Тёмная'],['light','Светлая']].map(t=>`<button role="radio" aria-checked="${UI.theme===t[0]}" class="${UI.theme===t[0]?'sel':''}" data-theme-set="${t[0]}">${t[1]}</button>`).join('')}</div></div>
+ <h3>ЦВЕТ СООБЩЕНИЙ</h3><div class="grp"><div class="pvw"><div class="pb in">Здравствуйте! Квартира ещё свободна?</div><div class="pb out">Да, можно посмотреть завтра 👍</div></div>
+  <div class="accs">${Object.entries(ACC).map(([k,a])=>`<button class="acc ${UI.accent===k?'sel':''}" data-acc="${k}" title="${a[0]}" aria-label="${a[0]}" aria-pressed="${UI.accent===k}" style="color:${a[1]};background:linear-gradient(160deg,${a[1]},${a[2]})"></button>`).join('')}</div></div>
+ <h3>ОБОИ ЧАТА</h3><div class="grp"><div class="walls">${Object.entries(WALL).map(([k,w])=>`<button class="wl ${UI.wall===k?'sel':''}" data-wall="${k}" aria-pressed="${UI.wall===k}" style="background:${w[UI.theme==='light'?2:1]}">${w[0]}</button>`).join('')}
+  <button class="wl gal ${UI.wall==='custom'?'sel':''}" data-wall="gallery" ${UI.custom?`style="background:url('${UI.custom}') center/cover;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);justify-content:flex-end;padding-bottom:6px"`:''}>${UI.custom?'Своё фото':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Из галереи'}</button></div>
+  <input type="file" id="wallFile" accept="image/*" hidden></div>
+ <div class="pnote">Демо-данные: 1 000 вымышленных квартир в Казани</div></div>`;
+ v.onclick=e=>{const t=e.target.closest('[data-theme-set]'),a=e.target.closest('[data-acc]'),w=e.target.closest('[data-wall]');
+  if(t){UI.theme=t.dataset.themeSet}else if(a){UI.accent=a.dataset.acc}else if(w){if(w.dataset.wall==='gallery'){$('#wallFile').click();return}UI.wall=w.dataset.wall}else return;
+  saveUI();applyUI();renderProfile()};
+ $('#wallFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1400/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+   UI.custom=cv.toDataURL('image/jpeg',.82);UI.wall='custom';URL.revokeObjectURL(img.src);if(!saveUI())toast('Обои поставлены до перезагрузки страницы');applyUI();renderProfile()};img.src=URL.createObjectURL(f)}}
+function setTab(t){document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('sel',b.dataset.tab===t);b.setAttribute('aria-current',b.dataset.tab===t?'page':'false')});
+ $('#vChats').hidden=t!=='chats';$('#vProfile').hidden=t!=='profile';if(t==='profile'){renderProfile();$('#hint')?.remove()}}
+document.querySelector('.tabbar').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab)});
+applyUI();tabBadge();
 /* swipe right to go back (mobile); diagonal gestures are ignored */
 (()=>{const pane=$('#pane');let x0,y0,t0,dx,lock=null;
  const noSwipe=el=>el.closest('.sugg,input,textarea,.dock');
