@@ -105,12 +105,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   // ---------- текст квартиры для клиента ----------
   const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const REP = { cosmetic: 'косметический ремонт', euro: 'евроремонт', design: 'дизайнерский ремонт', no: 'без ремонта' };
+  // Текст квартиры для клиента — по шаблону агентства, только то, что известно (без описания):
+  // Однокомнатная / ЖК … / Ул … / 30000 +ку / залог 15000 / 5 этаж / 52м² / мебель… / Комиссия 80% / Приволжский район
+  const ROOMW = { 'Комната': 'Комната', 'Студия': 'Студия', '1к': 'Однокомнатная', '2к': 'Двухкомнатная', '3к': 'Трёхкомнатная', '4к': 'Четырёхкомнатная', '5к': 'Пятикомнатная',
+    'Евро2к': 'Евродвушка', 'Евро3к': 'Евротрёшка', 'Евро4к': 'Евро четырёхкомнатная', 'Дом': 'Дом', 'Таунхаус': 'Таунхаус' };
+  const AMW = { HasFurniture: 'мебель', HasKitchenFurniture: 'кухонная мебель', HasFridge: 'холодильник', HasWasher: 'стиральная машина', HasDishwasher: 'посудомоечная машина',
+    HasTv: 'телевизор', HasConditioner: 'кондиционер', HasInternet: 'интернет', HasBathtub: 'ванна', HasShower: 'душевая кабина', ChildrenAllowed: 'можно с детьми', PetsAllowed: 'можно с животными' };
+  const clean = (t) => String(t || '').replace(/[·•—–]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  const cap1 = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
   function caption(o) {
-    const d = o.cd || {}, l1 = [o.rooms, d.totalArea ? d.totalArea + ' м²' : '', d.floor != null ? `${d.floor}${d.floors ? '/' + d.floors : ''} эт.` : ''].filter(Boolean).join(', ');
-    const lines = [`🏠 ${l1}`, `💰 ${fmt(o.price)} ₽/мес${o.ku ? ' (КУ включены)' : ''}${o.deposit ? ', залог ' + fmt(o.deposit) + ' ₽' : ''}`, `📍 ${o.addr}${d.district ? ' · ' + d.district + ' р-н' : ''}`];
-    if (REP[d.repair]) lines.push('🛠 ' + REP[d.repair]);
-    const ab = short(o.about, 600); if (ab) lines.push('', ab);
-    return lines.join('\n').slice(0, 1000);
+    const d = o.cd || {}, L = [];
+    L.push(ROOMW[o.rooms] || clean(o.rooms));
+    const jk = String(o.addr || '').match(/ЖК\s*[«"]?([^,»"]+)[»"]?/i); if (jk) L.push('ЖК ' + clean(jk[1]));
+    const addr = clean(String(o.addr || '').replace(/^(Россия,\s*)?(Республика Татарстан( \(Татарстан\))?,\s*)?((г\.?\s*)?Казань,\s*)?/i, '').replace(/,?\s*ЖК\s*[«"]?[^,»"]+[»"]?/i, '').replace(/^,\s*/, '')).replace(/\s*,\s*/g, ' ');
+    if (addr) L.push(cap1(addr));
+    if (o.price) L.push(Math.round(o.price) + (o.ku || d.utilIncluded ? ' ку включены' : ' +ку'));
+    if (o.deposit) L.push('залог ' + Math.round(o.deposit));
+    if (d.floor != null && d.floor !== '') L.push(d.floor + ' этаж');
+    if (d.totalArea) L.push(String(d.totalArea).replace('.', ',') + 'м²');
+    const am = (Array.isArray(d.amen) ? d.amen : []).map((k) => AMW[k]).filter(Boolean); if (am.length) L.push(cap1(am.join(', ')));
+    if (d.clientFee != null && d.clientFee !== '' && +d.clientFee >= 0) L.push('Комиссия ' + (+d.clientFee) + '%');
+    if (d.district) L.push(clean(d.district).replace(/\s*(р-н|район)$/i, '') + ' район');
+    return L.filter(Boolean).join('\n').slice(0, 1000);
   }
 
   // ---------- подбор: журнал, лимит, карточки квартир ----------
@@ -145,9 +161,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     }
     sent.push(await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap }));
     if (storeMsg) sent.filter((m) => m && m.message_id).forEach((m) => storeMsg(ch, m, true));
-    const pk = (db.picks[uid] || {})[chatId]; if (pk && !pk.sent.includes(id)) pk.sent.push(id);
+    const pk = (db.picks[uid] || {})[chatId]; if (pk) { if (!pk.sent.includes(id)) pk.sent.push(id); decide(pk, id, 'sent'); }
     if (bump) bump(uid);
   }
+  // решение по квартире в подборке клиента: q — в очереди, sent — отправлена, rej — отклонена (с причиной)
+  const decide = (pk, id, st, why) => { pk.dec = pk.dec || {}; pk.dec[id] = { s: st, at: Date.now(), ...(why ? { r: String(why).slice(0, 80) } : {}) }; };
   db.queues = db.queues || {};
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
   const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.sending || null, error: q.error || null } : { items: [], next: 0 }; };
@@ -236,6 +254,14 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]) }, req), true;
       }
       const ps = p.match(/^\/api\/chats\/(-?\d+)\/pick\/seen$/);
+      const pr = p.match(/^\/api\/chats\/(-?\d+)\/pick\/reject$/);
+      if (pr && req.method === 'POST') {
+        const b = await body(req), pk = (db.picks[a.user.id] || {})[pr[1]], id = +b.id;
+        if (!pk) return send(res, 404, { error: 'Подборки нет' }, req), true;
+        const q = queueOf(a.user.id, pr[1]); q.items = q.items.filter((x) => x !== id);
+        decide(pk, id, 'rej', b.r || ''); bump && bump(a.user.id); save();
+        return send(res, 200, { ok: true, dec: pk.dec, queue: qState(a.user.id, pr[1]) }, req), true;
+      }
       if (ps && req.method === 'POST') { const pk = (db.picks[a.user.id] || {})[ps[1]]; if (pk) { pk.seen = Date.now(); save(); } return send(res, 200, { ok: true }, req), true; }
       // квартира клиенту: в очередь (одна раз в 25–65 с, чтобы квартиры не смешивались и не выглядели рассылкой)
       const sm = p.match(/^\/api\/chats\/(-?\d+)\/(listing|queue)$/);
@@ -244,7 +270,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
         const b = await body(req), q = queueOf(a.user.id, sm[1]);
         if (sm[2] === 'queue') {
-          if (b.act === 'cancel') q.items = [];
+          const pq = (db.picks[a.user.id] || {})[sm[1]];
+          if (b.act === 'cancel') { if (pq) q.items.forEach((x) => decide(pq, x, 'rej', 'убрано из очереди')); q.items = []; }
           if (b.act === 'now') q.next = 0;
           if (b.act === 'remove') q.items = q.items.filter((x) => x !== +b.id);
           save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
@@ -255,7 +282,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
         const pk = (db.picks[a.user.id] || {})[sm[1]];
         if (pk && pk.sent.includes(id)) return send(res, 400, { error: 'Эта квартира уже отправлена клиенту' }, req), true;
-        if (!q.items.includes(id) && q.sending !== id) q.items.push(id);
+        if (!q.items.includes(id) && q.sending !== id) { q.items.push(id); if (pk) decide(pk, id, 'q'); }
         save(); qTick();
         return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
       }
