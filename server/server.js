@@ -250,6 +250,12 @@ function serveStatic(req, res) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  // короткие адреса скриптов туннеля, чтобы набрать руками: curl -L <домен>/o | bash
+  if (p === '/o' || p === '/t') {
+    const sh = fs.readFileSync(path.join(__dirname, 'relay-georgia.sh'), 'utf8').replace('set -e\n', `set -e\nSERVICE=\${SERVICE:-${p === '/o' ? 'openai' : 'telegram'}}\n`);
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+    return res.end(sh);
+  }
   if (!p.startsWith('/api/')) return serveStatic(req, res);
   if (req.method === 'OPTIONS') {
     const o = req.headers.origin;
