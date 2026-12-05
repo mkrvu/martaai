@@ -1072,7 +1072,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
 document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewport)window.scrollTo(0,0)},50));
 
 /* ============ tab bar + profile (appearance) ============ */
-function tabBadge(){const b=$('#tabBadge');if(!b)return;const n=order.reduce((a,id)=>a+(C[id].unread||0)+mCount(C[id]),0);b.hidden=!n;b.textContent=n}
+function tabBadge(){const b=$('#tabBadge');if(!b)return;const n=order.reduce((a,id)=>a+(C[id].marta?0:(C[id].unread||0)),0);b.hidden=!n;b.textContent=n}
 const ACC={lilac:['Сиреневый','#7b5cf0','#5b6cf2'],blue:['Синий','#3e88f7','#2a6fe0'],green:['Зелёный','#34b36a','#1f9a74'],orange:['Оранжевый','#f59a3c','#e8613a'],pink:['Розовый','#e255a1','#b84fd6'],graphite:['Графит','#6b7280','#4b5160']};
 const RG=(a,b,c)=>`radial-gradient(1100px 700px at 85% 5%,${a} 0%,transparent 60%),radial-gradient(900px 600px at 10% 95%,${b} 0%,transparent 60%),${c}`;
 const WALL={w1:['Сирень',RG('#2b2350','#13283d','#0d0d14'),RG('#e3d9ff','#d3e9ff','#f1eefa')],w2:['Океан',RG('#123b66','#0b4a52','#06111c'),RG('#c9e0ff','#c8f1f0','#eaf3fb')],w3:['Лес',RG('#174a37','#2f4a16','#07130e'),RG('#cdeedd','#e3f1c7','#eef7f0')],w4:['Закат',RG('#5a2340','#5a3a14','#140a0e'),RG('#ffd6e4','#ffe5c2','#fbf0ee')],w5:['Графит',RG('#26262c','#1d1d22','#0e0e10'),RG('#e4e4ea','#ececf0','#f4f4f6')]};
