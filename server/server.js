@@ -305,7 +305,7 @@ const server = http.createServer(async (req, res) => {
       if (url.searchParams.get('v') === String(v)) return send(res, 200, { v, same: true }, req);
       const conn = connFor(a.user);
       return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats: chatsFor(a.user.id).map(c => ({
-        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0,
+        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null,
         msgs: c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id) } : x) })) }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);

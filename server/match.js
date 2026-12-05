@@ -821,7 +821,7 @@ other — другое важное о квартире (этаж, балкон,
   }
 
   // ---------- Подбор целиком (mStageAll) ----------
-  async function run(text, { budget, onProgress } = {}) {
+  async function run(text, { budget, onProgress, pool } = {}) {
     const t0 = Date.now(), use = { calls: 0, prompt_tokens: 0, completion_tokens: 0 };
     // доля готовности 0…1: карта мест, расположение (пачки ИИ), затем состав и квартира вместе
     const pr = { f: 0, tot: {}, done: {} }, set = (f) => { if (f > pr.f) { pr.f = f; if (onProgress) onProgress(Math.min(0.99, f)); } };
@@ -838,7 +838,7 @@ other — другое важное о квартире (этаж, балкон,
     if (!(rg && rg.budget && rg.rooms.length)) return { ok: false, error: M_NEED };
     if (!String(settings().openaiKey || '').trim()) return { ok: false, error: NO_KEY };
     const stations = ((getStations && getStations()) || []).filter((s) => s && s.name && Number.isFinite(+s.lat) && Number.isFinite(+s.lng)).map((s) => ({ ...s, lat: +s.lat, lng: +s.lng }));
-    const all = ((getPool && getPool()) || []).filter((o) => o && o.id != null);
+    const all = (pool || (getPool && getPool()) || []).filter((o) => o && o.id != null);
     // квартиры диапазона, свежие первыми (для расположения сервер сам поставит ближайшие)
     const objs = all.filter((o) => mInRange(o, rg)).sort((a, b) => oTime(b) - oTime(a));
     if (!objs.length) return { ok: false, error: NO_FLATS };

@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const DEF_CRM = 'https://adresacrm.ru';
 const SYNC_MIN = 5;              // раз в сколько минут забирать квартиры из CRM
 const LOG_MAX = 300;             // сколько подборов хранить в журнале
+const WATCH_MIN = +process.env.MARTA_WATCH_MIN || 30;            // не чаще чем раз в столько минут Марта проверяет новые квартиры для клиентов на сопровождении
+const NOTES_MAX = 100;           // сколько комментариев Марте хранить на клиента
 
 module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump }) {
   const S = db.settings.marta = Object.assign({ crmUrl: DEF_CRM, crmToken: '', openaiKey: '', model: 'gpt-5.4-mini', dayLimit: 5, prompts: {} }, db.settings.marta || {});
@@ -15,6 +17,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   db.aiUsage = db.aiUsage || {};
   db.matchDay = db.matchDay || {};
   db.picks = db.picks || {};       // последний подбор в каждом чате: db.picks[uid][chatId] = { at, text, res, sent: [] }
+  db.clients = db.clients || {};   // клиент в чате: db.clients[uid][chatId] = { req, watch, notes: [{ at, k: 'req'|'note', text }] }
+  const clientOf = (uid, chatId) => { const u = db.clients[uid] = db.clients[uid] || {}; return u[chatId] = u[chatId] || { req: '', watch: false, notes: [] }; };
   const RUN = new Map();           // подборы, которые идут сейчас: 'uid:chatId' → { at, text }
 
   // ---------- квартиры из CRM ----------
@@ -23,6 +27,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   let crm = { objects: [], stations: [], prompts: {}, at: null };
   try { crm = Object.assign(crm, JSON.parse(fs.readFileSync(CRM_FILE, 'utf8'))); } catch (e) { /* ещё не забирали */ }
   const sync = { at: crm.at, error: null, busy: false, next: 0 };
+  const watchNew = new Set(); let watchAt = Date.now(), watchBusy = false;
   const crmBase = () => String(S.crmUrl || DEF_CRM).trim().replace(/\/+$/, '');
   async function crmGet(p, raw) {
     const r = await fetch(crmBase() + '/marta-api/v1' + p, { headers: { authorization: 'Bearer ' + S.crmToken }, signal: AbortSignal.timeout(30000) });
@@ -40,11 +45,12 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       // точки, найденные Мартой по адресу, переносим на свежие данные
       const old = new Map(crm.objects.map((x) => [x.id, x]));
       for (const x of o.objects) { const p = old.get(x.id); if (x.lat == null && p && p.lat != null && p.addr === x.addr) { x.lat = p.lat; x.lng = p.lng; } }
+      if (old.size) for (const x of o.objects) if (!old.has(x.id)) watchNew.add(x.id);
       crm = { objects: o.objects, errors: o.errors || [], stations: st.stations || [], prompts: pr || {}, at: new Date().toISOString() };
       fs.writeFileSync(CRM_FILE + '.tmp', JSON.stringify(crm), { mode: 0o600 }); fs.renameSync(CRM_FILE + '.tmp', CRM_FILE);
       sync.at = crm.at; sync.error = null;
     } catch (e) { sync.error = e.name === 'TimeoutError' ? 'CRM не ответила за 30 секунд' : e.cause ? 'нет связи с CRM (' + (e.cause.code || e.cause.message) + ')' : e.message; }
-    finally { sync.busy = false; }
+    finally { sync.busy = false; if (watchNew.size) setTimeout(() => watchTick().catch(() => {}), 1000).unref(); }
   }
   setInterval(() => syncNow().catch(() => {}), SYNC_MIN * 60e3).unref();
   setTimeout(() => syncNow().catch(() => {}), 3000).unref();
@@ -130,11 +136,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
 
   // ---------- подбор: журнал, лимит, карточки квартир ----------
-  async function runMatch(a, text, budget, base, onProgress) {
-    const lim = a.user.role !== 'admin', max = +S.dayLimit || 5, t0 = Date.now();
+  async function runMatch(a, text, budget, base, onProgress, opt = {}) {
+    const lim = a.user.role !== 'admin' && !opt.watch, max = +S.dayLimit || 5, t0 = Date.now();
     let r;
-    try { r = await matcher.run(text, { budget, onProgress }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
-    const entry = { at: Date.now(), uid: a.user.id, who: a.user.name, text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
+    try { r = await matcher.run(text, { budget, onProgress, pool: opt.pool }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
+    const entry = { at: Date.now(), uid: a.user.id, who: a.user.name + (opt.watch ? ' · слежение' : ''), text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
       tokens: r.ai ? (r.ai.prompt_tokens || 0) + (r.ai.completion_tokens || 0) : 0, error: r.ok ? (r.aiError || null) : r.error, notFound: r.notFound || [] };
     db.matchLog.unshift(entry); db.matchLog.length = Math.min(db.matchLog.length, LOG_MAX);
     if (r.ok && lim) { const u = db.matchDay[a.user.id]; db.matchDay[a.user.id] = { d: day(), n: (u && u.d === day() ? u.n : 0) + 1 }; }
@@ -144,6 +150,46 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const items = r.items.map((i) => by.get(i.id) && { ...i, flat: card(by.get(i.id), base) }).filter(Boolean);
     return { ok: true, range: r.range, inRange: r.inRange, evaluated: r.evaluated, items, places: r.places, notFound: r.notFound, who: r.who, wish: r.wish, ms: r.ms,
       left: lim ? Math.max(0, max - usedToday(a.user.id)) : null };
+  }
+
+  // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются вместе с решениями по ним
+  function mergePick(uid, chat, out, text, base, watch) {
+    const u = db.picks[uid] = db.picks[uid] || {}, old = u[chat], now = Date.now();
+    if (!out.ok) { if (watch) return 0; u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; return 0; }
+    const prev = old && old.res && old.res.ok ? old.res.items : [], by = new Map(prev.map((x) => [x.id, x]));
+    const fresh = out.items.filter((x) => !by.has(x.id));
+    for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
+    const items = [...by.values()].sort((x, y) => y.score - x.score);
+    const keep = old ? { sent: old.sent || [], seen: old.seen || 0, dec: old.dec || {}, base: old.base } : { sent: [], seen: 0, dec: {} };
+    if (watch) u[chat] = { ...old, ...keep, res: { ...old.res, items }, wat: now, wn: fresh.length, ver: (old.ver || 0) + 1 };
+    else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
+    return fresh.length;
+  }
+  const note = (cl, k, text) => { cl.notes.push({ at: Date.now(), k, text: short(text, 1000) }); if (cl.notes.length > NOTES_MAX) cl.notes.splice(0, cl.notes.length - NOTES_MAX); };
+  // слежение: новые квартиры из CRM проверяются по требованиям клиентов, с которыми Марта работает
+  async function watchTick() {
+    if (watchBusy || !watchNew.size || Date.now() - watchAt < WATCH_MIN * 60e3 || !S.openaiKey) return;
+    watchBusy = true; watchAt = Date.now();
+    const ids = new Set(watchNew); watchNew.clear();
+    try {
+      const pool = crm.objects.filter((o) => ids.has(o.id));
+      if (!pool.length) return;
+      for (const [uid, all] of Object.entries(db.clients)) for (const [chat, cl] of Object.entries(all)) {
+        const pk = (db.picks[uid] || {})[chat], user = (db.users || []).find((x) => String(x.id) === String(uid));
+        if (!cl.watch || !cl.req || !pk || !pk.res || !pk.res.ok || !user || user.blocked || RUN.has(uid + ':' + chat) || !(db.chats[uid] || {})[chat]) continue;
+        const out = await runMatch({ user: { id: user.id, name: user.name, role: user.role } }, cl.req, null, pk.base || '', null, { watch: true, pool });
+        if (out.ok) { const n = mergePick(uid, chat, out, cl.req, pk.base, true); if (n) { bump && bump(uid); } save(); }
+      }
+    } catch (e) { console.error('слежение:', e.message); } finally { watchBusy = false; }
+  }
+  setInterval(() => watchTick().catch(() => {}), 60e3).unref();
+  // кратко для списка чатов: сколько квартир без решения, следит ли Марта, версия подборки
+  function pickInfo(uid, chat) {
+    const pk = (db.picks[uid] || {})[chat], cl = (db.clients[uid] || {})[chat];
+    if (!pk && !cl) return null;
+    const dec = (pk && pk.dec) || {}, sent = new Set((pk && pk.sent) || []), q = new Set(((db.queues[uid] || {})[chat] || { items: [] }).items);
+    const n = pk && pk.res && pk.res.ok ? pk.res.items.filter((x) => !dec[x.id] && !sent.has(x.id) && !q.has(x.id)).length : 0;
+    return { n, w: !!(cl && cl.watch), v: (pk && pk.ver) || 0 };
   }
 
   // ---------- отправка квартиры клиенту ----------
@@ -165,7 +211,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     if (bump) bump(uid);
   }
   // решение по квартире в подборке клиента: q — в очереди, sent — отправлена, rej — отклонена (с причиной)
-  const decide = (pk, id, st, why) => { pk.dec = pk.dec || {}; pk.dec[id] = { s: st, at: Date.now(), ...(why ? { r: String(why).slice(0, 80) } : {}) }; };
+  const decide = (pk, id, st, why) => { pk.ver = (pk.ver || 0) + 1; pk.dec = pk.dec || {}; pk.dec[id] = { s: st, at: Date.now(), ...(why ? { r: String(why).slice(0, 80) } : {}) }; };
   db.queues = db.queues || {};
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
   const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.sending || null, error: q.error || null } : { items: [], next: 0 }; };
@@ -208,7 +254,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- обработчик ----------
   return {
-    sync, syncNow, matcher, mediaPath, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
+    sync, syncNow, matcher, mediaPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
     async handlePublic(req, res, p) {
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.jpg$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3]); return true; }
       const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
@@ -233,15 +279,9 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           if (RUN.has(key)) return send(res, 409, { error: 'Марта уже подбирает квартиры для этого клиента' }, req), true;
           const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
-          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => {
-            const u = db.picks[a.user.id] = db.picks[a.user.id] || {}, old = u[chat], now = Date.now();
-            if (!out.ok) { u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; save(); return; }
-            // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются
-            const prev = old && old.res && old.res.ok ? old.res.items : [], by = new Map(prev.map((x) => [x.id, x]));
-            for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
-            const items = [...by.values()].sort((x, y) => y.score - x.score);
-            u[chat] = { at: now, text, res: { ...out, items, found: out.items.length, fresh: out.items.filter((x) => !prev.some((y) => y.id === x.id)).length }, sent: old ? old.sent : [], seen: old ? old.seen || 0 : 0, err: null }; save();
-          }).finally(() => RUN.delete(key));
+          const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
+          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => { mergePick(a.user.id, chat, out, text, base); bump && bump(a.user.id); save(); })
+            .finally(() => RUN.delete(key));
           return send(res, 202, { running: true }, req), true;
         }
         const out = await runMatch(a, text, budget, base);
@@ -251,7 +291,18 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
       if (pm && req.method === 'GET') {
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
-        return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]) }, req), true;
+        const cl = (db.clients[a.user.id] || {})[pm[1]] || null;
+        return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]), client: cl }, req), true;
+      }
+      // комментарий Марте (клиент его не видит) и слежение за новыми квартирами
+      const cn = p.match(/^\/api\/chats\/(-?\d+)\/(note|watch)$/);
+      if (cn && req.method === 'POST') {
+        if (!(db.chats[a.user.id] || {})[cn[1]]) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        const b = await body(req), cl = clientOf(a.user.id, cn[1]);
+        if (cn[2] === 'note') { const t = short(b.text, 1000); if (!t) return send(res, 400, { error: 'Пустой комментарий' }, req), true; note(cl, 'note', t); cl.req = short((cl.req ? cl.req.replace(/[.\s]+$/, '') + '. ' : '') + t, 2000); }
+        else cl.watch = !!b.on;
+        bump && bump(a.user.id); save();
+        return send(res, 200, { client: cl }, req), true;
       }
       const ps = p.match(/^\/api\/chats\/(-?\d+)\/pick\/seen$/);
       const pr = p.match(/^\/api\/chats\/(-?\d+)\/pick\/reject$/);
@@ -282,7 +333,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
         const pk = (db.picks[a.user.id] || {})[sm[1]];
         if (pk && pk.sent.includes(id)) return send(res, 400, { error: 'Эта квартира уже отправлена клиенту' }, req), true;
-        if (!q.items.includes(id) && q.sending !== id) { q.items.push(id); if (pk) decide(pk, id, 'q'); }
+        if (!q.items.includes(id) && q.sending !== id) { q.items.push(id); if (pk) decide(pk, id, 'q'); bump && bump(a.user.id); }
         save(); qTick();
         return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
       }
