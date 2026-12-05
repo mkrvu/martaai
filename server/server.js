@@ -63,7 +63,7 @@ async function checkAI() {
   try {
     const r = await fetch(OPENAI_API + '/v1/models', { signal: AbortSignal.timeout(10000) }), t = await r.text();
     // без ключа настоящий OpenAI отвечает 401 с JSON-ошибкой про API key
-    const isAI = (r.status === 401 && /api key/i.test(t)) || (r.ok && /"data"/.test(t));
+    const isAI = (r.status === 401 && /api key|bearer|invalid_request_error/i.test(t)) || (r.ok && /"data"/.test(t));
     aiState.ok = isAI; aiState.http = r.status; aiState.error = isAI ? null : 'ответ не похож на OpenAI (HTTP ' + r.status + ')';
   }
   catch (e) { aiState.ok = false; aiState.error = (e.cause && (e.cause.code || e.cause.message)) || e.message; }
