@@ -61,9 +61,18 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   setTimeout(() => syncNow().catch(() => {}), 3000).unref();
 
   // ---------- подбор ----------
-  const mon = (uid) => { const m = day().slice(0, 7), u = db.aiUser[uid] = db.aiUser[uid] || {}; return u[m] = u[m] || { calls: 0, in: 0, out: 0, runs: 0, w: 0 }; };
+  const mon = (uid) => { const m = day().slice(0, 7), u = db.aiUser[uid] = db.aiUser[uid] || {}; const x = u[m] = u[m] || { calls: 0, in: 0, out: 0, runs: 0, w: 0 }; x.off = x.off || 0; x.sent = x.sent || 0; x.scr = x.scr || 0; return x; };
+  // экранное время: страница открыта и видна — раз в минуту пинг, засчитываем не больше минуты между пингами (несколько вкладок не удваивают)
+  const lastPing = new Map();
   const day = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);   // день по Москве
   // дневной лимит токенов: у сотрудника свой (userTok) или общий (dayTok); 0 — без лимита. Обнуляется в 00:00 по Москве
+  if (!S.statBf) {
+    for (const [uid, all] of Object.entries(db.picks || {})) for (const pk of Object.values(all)) {
+      const ids = new Set(((pk.res && pk.res.ok && pk.res.items) || []).map((x) => x.id)); if (!ids.size) continue;
+      const x = mon(uid); x.off += ids.size; x.sent += (pk.sent || []).filter((id) => ids.has(id)).length;
+    }
+    S.statBf = 1; save();
+  }
   const tokToday = (uid) => { const d = day(), x = db.aiDay[uid]; return x && x.d === d ? x : (db.aiDay[uid] = { d, t: 0 }); };
   const tokLimit = (uid) => { const v = S.userTok && S.userTok[uid]; return v != null ? +v : +S.dayTok || 0; };
   const tokState = (uid) => { const lim = tokLimit(uid), used = tokToday(uid).t; return { used, limit: lim, over: !!lim && used >= lim, reset: Date.parse(day() + 'T00:00:00+03:00') + 864e5 }; };
@@ -167,6 +176,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     if (!out.ok) { if (watch) return 0; u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; return 0; }
     const prev = old && old.res && old.res.ok ? old.res.items : [], by = new Map(prev.map((x) => [x.id, x]));
     const fresh = out.items.filter((x) => !by.has(x.id));
+    mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
     for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
     const items = [...by.values()].sort((x, y) => y.score - x.score);
     const keep = old ? { sent: old.sent || [], seen: old.seen || 0, dec: old.dec || {}, base: old.base } : { sent: [], seen: 0, dec: {} };
@@ -281,7 +291,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (!m || !m.message_id || !m.text) throw new Error('Telegram не принял описание');
       keep([m]); cur.cap = true; save();
     }
-    const pk = (db.picks[uid] || {})[chatId]; if (pk) { if (!pk.sent.includes(cur.id)) pk.sent.push(cur.id); decide(pk, cur.id, 'sent'); }
+    const pk = (db.picks[uid] || {})[chatId];
+    if (pk) { if (!pk.sent.includes(cur.id)) { pk.sent.push(cur.id); if (pk.res && pk.res.ok && pk.res.items.some((x) => x.id === cur.id)) mon(uid).sent++; } decide(pk, cur.id, 'sent'); }
     if (bump) bump(uid);
   }
   // решение по квартире в подборке клиента: q — в очереди, sent — отправлена, rej — отклонена (с причиной)
@@ -380,6 +391,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     async handle(req, res, p, a) {
       // подбор: свободный текст запроса клиента
       if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length) }, req), true;
+      if (p === '/api/ping' && req.method === 'POST') {
+        const now = Date.now(), last = lastPing.get(a.user.id) || 0;
+        if (now - last >= 50e3) { mon(a.user.id).scr += Math.min(60, Math.round((now - last) / 1000)); lastPing.set(a.user.id, now); save(); }
+        return send(res, 200, { ok: true }, req), true;
+      }
       if (p === '/api/tokens') return send(res, 200, tokState(a.user.id), req), true;
       if (p === '/api/match' && req.method === 'POST') {
         const b = await body(req), text = short(b.text, 2000), budget = +b.budget || null;
@@ -507,7 +523,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         return send(res, 200, {
           settings: { crmUrl: crmBase(), crmToken: S.crmToken ? '••••' + S.crmToken.slice(-4) : '', openaiKey: S.openaiKey ? '••••' + S.openaiKey.slice(-4) : '', model: S.model, priceIn: +S.priceIn, priceOut: +S.priceOut, usdRub: +S.usdRub, dayTok: +S.dayTok || 0, userTok: S.userTok || {} },
           tokToday: Object.fromEntries((db.users || []).map((u) => [u.id, tokState(u.id)])),
-          spend: Object.entries(db.aiUser).map(([uid, m]) => { const u = (db.users || []).find((x) => String(x.id) === String(uid)); return { uid, name: u ? u.name : 'Удалённый сотрудник', login: u ? u.login : '', months: m }; }),
+          spend: Object.entries(Object.assign(Object.fromEntries((db.users || []).map((u) => [u.id, {}])), db.aiUser)).map(([uid, m]) => { const u = (db.users || []).find((x) => String(x.id) === String(uid)); return { uid, name: u ? u.name : 'Удалённый сотрудник', login: u ? u.login : '', months: m }; }),
           crm: { count: crm.objects.length, withPhotos: crm.objects.filter((o) => (o.photos || []).length).length, bySrc: crm.objects.reduce((a, o) => { const k = o.src || 'crm'; a[k] = (a[k] || 0) + 1; return a; }, {}), warn: crm.errors || [], noPoint: crm.objects.filter((o) => o.lat == null).length, stations: crm.stations.length, at: sync.at, error: sync.error, busy: sync.busy },
           geo: matcher.geoStatus ? matcher.geoStatus() : null,
           usage: days, log: db.matchLog.slice(0, 60),
