@@ -144,6 +144,8 @@ function storeMsg(c, m, out, key) {
   if (old) { old.text = text; old.k = k; if (key) old.key = key; return old; }
   const x = { id: m.message_id, o: out ? 1 : 0, k, text, d: (m.date || 0) * 1000 || Date.now() };
   if (key) x.key = key;
+  if (m.photo && m.photo.length) x.f = m.photo[m.photo.length - 1].file_id;   // фото показываем в чате (через /m/…)
+  if (m.media_group_id) x.g = String(m.media_group_id);
   c.msgs.push(x);
   if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS);
   c.last = x.d;
@@ -303,7 +305,8 @@ const server = http.createServer(async (req, res) => {
       if (url.searchParams.get('v') === String(v)) return send(res, 200, { v, same: true }, req);
       const conn = connFor(a.user);
       return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats: chatsFor(a.user.id).map(c => ({
-        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, msgs: c.msgs.slice(-200) })) }, req);
+        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0,
+        msgs: c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id) } : x) })) }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
     if (cm && req.method === 'POST') {

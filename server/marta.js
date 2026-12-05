@@ -67,7 +67,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!o.ku, area: d.totalArea || null, kitchen: d.kitchenArea || null,
       floor: d.floor ?? null, floors: d.floors ?? null, district: d.district || '', repair: d.repair || '', amen: Array.isArray(d.amen) ? d.amen : [],
       about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
-      photos: (o.photos || []).slice(0, 10).map((f) => photoUrl(base, f)) };
+      photos: (o.photos || []).slice(0, 30).map((f) => photoUrl(base, f)) };
   }
   const usedToday = (uid) => (db.matchDay[uid] && db.matchDay[uid].d === day()) ? db.matchDay[uid].n : 0;
 
@@ -114,10 +114,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
 
   // ---------- подбор: журнал, лимит, карточки квартир ----------
-  async function runMatch(a, text, budget, base) {
+  async function runMatch(a, text, budget, base, onProgress) {
     const lim = a.user.role !== 'admin', max = +S.dayLimit || 5, t0 = Date.now();
     let r;
-    try { r = await matcher.run(text, { budget }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
+    try { r = await matcher.run(text, { budget, onProgress }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
     const entry = { at: Date.now(), uid: a.user.id, who: a.user.name, text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
       tokens: r.ai ? (r.ai.prompt_tokens || 0) + (r.ai.completion_tokens || 0) : 0, error: r.ok ? (r.aiError || null) : r.error, notFound: r.notFound || [] };
     db.matchLog.unshift(entry); db.matchLog.length = Math.min(db.matchLog.length, LOG_MAX);
@@ -130,10 +130,69 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       left: lim ? Math.max(0, max - usedToday(a.user.id)) : null };
   }
 
+  // ---------- отправка квартиры клиенту ----------
+  // фото — обычными фотографиями, альбомами по 10; описание — отдельным сообщением после них
+  async function sendListing(uid, chatId, id) {
+    const ch = (db.chats[uid] || {})[chatId], o = crm.objects.find((x) => x.id === id);
+    if (!ch || !o) throw new Error(!ch ? 'чат не найден' : 'квартиры уже нет в базе CRM');
+    const cap = caption(o), bufs = [];
+    for (const f of (o.photos || []).slice(0, 30)) { try { const file = await photoFile(f); if (file) bufs.push(fs.readFileSync(file)); } catch (e) { /* без этого фото */ } }
+    const sent = [], to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
+    for (let k = 0; k < bufs.length; k += 10) {
+      const part = bufs.slice(k, k + 10), files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
+      if (part.length > 1) sent.push(...await tgForm('sendMediaGroup', { ...to, media: part.map((_, i) => ({ type: 'photo', media: 'attach://p' + i })) }, files));
+      else sent.push(await tgForm('sendPhoto', { ...to, photo: 'attach://p0' }, files));
+    }
+    sent.push(await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap }));
+    if (storeMsg) sent.filter((m) => m && m.message_id).forEach((m) => storeMsg(ch, m, true));
+    const pk = (db.picks[uid] || {})[chatId]; if (pk && !pk.sent.includes(id)) pk.sent.push(id);
+    if (bump) bump(uid);
+  }
+  db.queues = db.queues || {};
+  const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
+  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.sending || null, error: q.error || null } : { items: [], next: 0 }; };
+  const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
+  let qBusy = false;
+  async function qTick() {
+    if (qBusy) return; qBusy = true;
+    try {
+      for (const [uid, all] of Object.entries(db.queues)) for (const [chatId, q] of Object.entries(all)) {
+        if (!q.items.length || Date.now() < q.next) continue;
+        const id = q.items.shift(); q.sending = id; bump && bump(uid);
+        try { await sendListing(uid, chatId, id); q.error = null; }
+        catch (e) { q.error = 'Не отправилась квартира: ' + e.message; console.error('очередь квартир:', e.message); }
+        q.sending = null; q.next = Date.now() + gap(); bump && bump(uid); save();
+      }
+    } finally { qBusy = false; }
+  }
+  setInterval(() => qTick().catch(() => {}), 1000).unref();
+
+  // ---------- фото из переписки Telegram (через бота), по подписанной ссылке ----------
+  const msign = (k) => crypto.createHmac('sha256', db.settings.photoSecret).update('m:' + k).digest('hex').slice(0, 20);
+  const mediaPath = (uid, chatId, msgId) => `/m/${uid}/${chatId}/${msgId}.jpg?s=${msign(uid + '/' + chatId + '/' + msgId)}`;
+  async function media(req, res, uid, chatId, msgId) {
+    const url = new URL(req.url, 'http://x');
+    if (url.searchParams.get('s') !== msign(uid + '/' + chatId + '/' + msgId)) { res.writeHead(404); return res.end(); }
+    const ch = (db.chats[uid] || {})[chatId], m = ch && ch.msgs.find((x) => String(x.id) === msgId);
+    if (!m || !m.f) { res.writeHead(404); return res.end(); }
+    const file = path.join(PH_DIR, 'tg-' + crypto.createHash('sha1').update(m.f).digest('hex') + '.jpg');
+    try {
+      if (!fs.existsSync(file)) {
+        const fi = await tg('getFile', { file_id: m.f });
+        const r = await fetch(`${TG_API}/file/bot${db.settings.botToken}/${fi.file_path}`, { signal: AbortSignal.timeout(30000) });
+        if (!r.ok) { res.writeHead(404); return res.end(); }
+        fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { mode: 0o600 });
+      }
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' });
+      fs.createReadStream(file).pipe(res);
+    } catch (e) { res.writeHead(502); res.end(); }
+  }
+
   // ---------- обработчик ----------
   return {
-    sync, syncNow, matcher, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
+    sync, syncNow, matcher, mediaPath, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
     async handlePublic(req, res, p) {
+      const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.jpg$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3]); return true; }
       const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
@@ -154,11 +213,16 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           if (!(db.chats[a.user.id] || {})[chat]) return send(res, 404, { error: 'Чат не найден' }, req), true;
           const key = a.user.id + ':' + chat;
           if (RUN.has(key)) return send(res, 409, { error: 'Марта уже подбирает квартиры для этого клиента' }, req), true;
-          RUN.set(key, { at: Date.now(), text, n: crm.objects.length });
+          const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
-          runMatch(a, text, budget, base).then((out) => {
-            const u = db.picks[a.user.id] = db.picks[a.user.id] || {}, old = u[chat];
-            u[chat] = out.ok || !old ? { at: Date.now(), text, res: out, sent: old ? old.sent : [], err: out.ok ? null : out.error } : { ...old, err: out.error, errAt: Date.now() }; save();
+          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => {
+            const u = db.picks[a.user.id] = db.picks[a.user.id] || {}, old = u[chat], now = Date.now();
+            if (!out.ok) { u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; save(); return; }
+            // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются
+            const prev = old && old.res && old.res.ok ? old.res.items : [], by = new Map(prev.map((x) => [x.id, x]));
+            for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
+            const items = [...by.values()].sort((x, y) => y.score - x.score);
+            u[chat] = { at: now, text, res: { ...out, items, found: out.items.length, fresh: out.items.filter((x) => !prev.some((y) => y.id === x.id)).length }, sent: old ? old.sent : [], seen: old ? old.seen || 0 : 0, err: null }; save();
           }).finally(() => RUN.delete(key));
           return send(res, 202, { running: true }, req), true;
         }
@@ -169,34 +233,31 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
       if (pm && req.method === 'GET') {
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
-        return send(res, 200, { running: run, last: pk }, req), true;
+        return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]) }, req), true;
       }
-      // квартира клиенту в Telegram: альбом фото с подписью (или текст, если фото нет)
-      const sm = p.match(/^\/api\/chats\/(-?\d+)\/listing$/);
+      const ps = p.match(/^\/api\/chats\/(-?\d+)\/pick\/seen$/);
+      if (ps && req.method === 'POST') { const pk = (db.picks[a.user.id] || {})[ps[1]]; if (pk) { pk.seen = Date.now(); save(); } return send(res, 200, { ok: true }, req), true; }
+      // квартира клиенту: в очередь (одна раз в 25–65 с, чтобы квартиры не смешивались и не выглядели рассылкой)
+      const sm = p.match(/^\/api\/chats\/(-?\d+)\/(listing|queue)$/);
       if (sm && req.method === 'POST') {
         const ch = (db.chats[a.user.id] || {})[sm[1]];
         if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        const b = await body(req), q = queueOf(a.user.id, sm[1]);
+        if (sm[2] === 'queue') {
+          if (b.act === 'cancel') q.items = [];
+          if (b.act === 'now') q.next = 0;
+          if (b.act === 'remove') q.items = q.items.filter((x) => x !== +b.id);
+          save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
+        }
         const conn = db.connections[ch.conn];
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
-        const b = await body(req), o = crm.objects.find((x) => x.id === +b.id);
-        if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
-        // фото — обычными фотографиями, альбомами по 10; описание — отдельным сообщением после них
-        const cap = caption(o), bufs = [];
-        for (const f of (o.photos || []).slice(0, 30)) { try { const file = await photoFile(f); if (file) bufs.push(fs.readFileSync(file)); } catch (e) { /* без этого фото */ } }
-        const sent = [], to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
-        try {
-          for (let k = 0; k < bufs.length; k += 10) {
-            const part = bufs.slice(k, k + 10), files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
-            if (part.length > 1) sent.push(...await tgForm('sendMediaGroup', { ...to, media: part.map((_, i) => ({ type: 'photo', media: 'attach://p' + i })) }, files));
-            else sent.push(await tgForm('sendPhoto', { ...to, photo: 'attach://p0' }, files));
-          }
-          sent.push(await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap }));
-        } catch (e) { return send(res, 400, { error: 'Telegram не отправил: ' + e.message }, req), true; }
-        const ms = [].concat(sent).filter((m) => m && m.message_id);
-        if (storeMsg) ms.forEach((m) => storeMsg(ch, m, true));
-        const pk = (db.picks[a.user.id] || {})[sm[1]]; if (pk && !pk.sent.includes(o.id)) pk.sent.push(o.id);
-        if (bump) bump(a.user.id); save();
-        return send(res, 200, { ok: true, ids: ms.map((m) => m.message_id) }, req), true;
+        const id = +b.id;
+        if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
+        const pk = (db.picks[a.user.id] || {})[sm[1]];
+        if (pk && pk.sent.includes(id)) return send(res, 400, { error: 'Эта квартира уже отправлена клиенту' }, req), true;
+        if (!q.items.includes(id) && q.sending !== id) q.items.push(id);
+        save(); qTick();
+        return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
       }
       if (a.user.role !== 'admin') return false;
       // ---- админ: контроль и настройки Марты ----

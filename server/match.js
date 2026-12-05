@@ -716,6 +716,8 @@ other — другое важное о квартире (этаж, балкон,
 
   // ---------- Один раздел (как POST /api/match/stage в CRM) ----------
   // objs — квартиры пула (в порядке, как их прислал бы интерфейс CRM), rg — диапазон, stations — метро
+  // ход подбора — для полосы прогресса у риелтора
+  const tick = (...a) => { const u = ALS.getStore(); if (u && u.step) try { u.step(...a); } catch (e) { /* не мешаем подбору */ } };
   async function stage(st, reqText, objs, rg, stations) {
     const min = +rg.min || 0, max = +rg.max || 0;
     // копии: временные поля этапа (_o, _loc, _hits, _raw) не попадают в пул Марты
@@ -726,9 +728,10 @@ other — другое важное о квартире (этаж, балкон,
     const inRange = list.length;
     let places = null, placesErr = '', locInfo = null;
     if (st === 'loc') {
-      const p = await placesOf(reqText, stations, pool); places = p.list; placesErr = p.error || '';
+      const p = await placesOf(reqText, stations, pool); places = p.list; placesErr = p.error || ''; tick('places');
       // свои объекты без точки — ищем по адресу; найденную точку запоминаем в пуле, чтобы не искать снова
       for (const o of list) if (o.lat == null && o.id > 0 && o.addr) { const f = (await photon(o.addr, null))[0]; if (f) { o.lat = f.ll[0]; o.lng = f.ll[1]; const s = src.get(o.id); if (s) { s.lat = o.lat; s.lng = o.lng; } } }
+      tick('geo');
       const plan = locPlan(places, stations);
       for (const o of list) {
         const ll = o.lat != null && o.lng != null ? [+o.lat, +o.lng] : null;
@@ -778,7 +781,8 @@ other — другое важное о квартире (этаж, балкон,
     }
     const sys = promptOf(st) + '\n\nЗадача: оцени КАЖДУЮ квартиру из списка только по этому разделу: баллы 0–100 и одна короткая фраза на русском для риелтора — чем квартира подходит или не подходит (без чисел баллов и штрафов, без слов «ориентир» и «CRM»; разницу с бюджетом пиши в рублях, а не в процентах — «дороже бюджета на 5 000 ₽»). Ничего не выдумывай: опирайся только на данные.';
     const batches = []; for (let i = 0; i < cand.length; i += BATCH) batches.push(cand.slice(i, i + BATCH));
-    const outs = await Promise.all(batches.map((bt) => ai(sys, { клиент: subject, квартиры: bt }, SCORE_SCHEMA)));
+    tick('start', st, batches.length);
+    const outs = await Promise.all(batches.map((bt) => ai(sys, { клиент: subject, квартиры: bt }, SCORE_SCHEMA).then((x) => { tick('batch', st); return x; })));
     const err = outs.find((o) => o.error);
     // ИИ отвечает id числом — сверяем как строки (id в пуле Марты может быть и строкой из цифр)
     const known = new Map(cand.map((x) => [String(x.id), x.id]));
@@ -813,12 +817,21 @@ other — другое важное о квартире (этаж, балкон,
       const weak = ['loc', 'comp', 'flat'].some((k) => parts[k] == null || parts[k] < M_PART);
       const sc = Math.round(sum / 3); if (sc > M_MIN && !weak) out.push({ id, score: sc, parts, whys });
     });
-    return out.sort((a, b) => b.score - a.score).slice(0, M_TOP);
+    return out.sort((a, b) => b.score - a.score);   // без ограничения по количеству: показываем все, что подошли
   }
 
   // ---------- Подбор целиком (mStageAll) ----------
-  async function run(text, { budget } = {}) {
+  async function run(text, { budget, onProgress } = {}) {
     const t0 = Date.now(), use = { calls: 0, prompt_tokens: 0, completion_tokens: 0 };
+    // доля готовности 0…1: карта мест, расположение (пачки ИИ), затем состав и квартира вместе
+    const pr = { f: 0, tot: {}, done: {} }, set = (f) => { if (f > pr.f) { pr.f = f; if (onProgress) onProgress(Math.min(0.99, f)); } };
+    use.step = (ev, st, n) => {
+      if (ev === 'places') set(0.12); else if (ev === 'geo') set(0.2);
+      else if (ev === 'start') { pr.tot[st] = n || 1; pr.done[st] = 0; if (st === 'loc') set(0.24); else set(0.62); }
+      else if (ev === 'batch') { pr.done[st]++; if (st === 'loc') set(0.24 + 0.36 * pr.done.loc / pr.tot.loc);
+        else { const t = (pr.tot.comp || 1) + (pr.tot.flat || 1), d = (pr.done.comp || 0) + (pr.done.flat || 0); set(0.62 + 0.36 * d / t); } }
+    };
+    set(0.04);
     const reqText = short(text, 1500);
     if (!reqText) return { ok: false, error: M_NEED };
     const rg = rangeOf(reqText, budget);
