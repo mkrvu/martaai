@@ -15,7 +15,7 @@ const WATCH_MIN = +process.env.MARTA_WATCH_MIN || 30;            // не чащ�
 const NOTES_MAX = 100;           // сколько комментариев Марте хранить на клиента
 
 module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump, notify }) {
-  const S = db.settings.marta = Object.assign({ crmUrl: DEF_CRM, crmToken: '', openaiKey: '', model: 'gpt-5.4-mini', priceIn: 0.75, priceOut: 4.5, usdRub: 80, dayTok: 0, userTok: {}, prompts: {} }, db.settings.marta || {});
+  const S = db.settings.marta = Object.assign({ crmUrl: DEF_CRM, crmToken: '', openaiKey: '', model: 'gpt-5.4-mini', priceIn: 0.75, priceOut: 4.5, usdRub: 80, dayTok: 2000, userTok: {}, prompts: {} }, db.settings.marta || {});
   if (!db.settings.photoSecret) { db.settings.photoSecret = crypto.randomBytes(24).toString('hex'); save(); }
   db.matchLog = db.matchLog || [];
   db.aiUsage = db.aiUsage || {};
@@ -75,8 +75,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     S.statBf = 1; save();
   }
   const tokToday = (uid) => { const d = tokDay(), x = db.aiDay[uid]; return x && x.d === d ? x : (db.aiDay[uid] = { d, t: 0 }); };
+  // токен платформы = 1000 токенов OpenAI (входящие и исходящие вместе). Лимиты — в токенах платформы
+  const PT = 1000;
+  if (!S.tokPlat) { S.dayTok = 2000; for (const k of Object.keys(S.userTok || {})) S.userTok[k] = Math.max(1, Math.round(S.userTok[k] / PT)); S.tokPlat = 1; save(); }
   const tokLimit = (uid) => { const v = S.userTok && S.userTok[uid]; return v != null ? +v : +S.dayTok || 0; };
-  const tokState = (uid) => { const lim = tokLimit(uid), used = tokToday(uid).t; return { used, limit: lim, over: !!lim && used >= lim, reset: Date.parse(tokDay() + 'T00:00:00+04:00') + 864e5 }; };
+  const tokState = (uid) => { const lim = tokLimit(uid), used = Math.round(tokToday(uid).t / PT); return { used, limit: lim, over: !!lim && tokToday(uid).t >= lim * PT, reset: Date.parse(tokDay() + 'T00:00:00+04:00') + 864e5 }; };
   const OVER_TEXT = 'Дневной лимит токенов исчерпан. Подбор снова заработает в 23:00 по Москве или после того, как администратор увеличит лимит';
   const matcher = require('./match')({
     getSettings: () => ({ openaiKey: S.openaiKey, openaiBase: OPENAI_API, model: S.model || 'gpt-5.4-mini', geoApi: process.env.GEO_API || '',
@@ -538,11 +541,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (typeof b.openaiKey === 'string' && b.openaiKey.trim()) { const k = b.openaiKey.trim(); if (!/^sk-[\w-]{20,}$/.test(k)) return send(res, 400, { error: 'Ключ OpenAI начинается с sk-' }, req), true; S.openaiKey = k; }
         if (typeof b.model === 'string' && b.model.trim()) S.model = b.model.trim().slice(0, 60);
         for (const k of ['priceIn', 'priceOut', 'usdRub']) if (b[k] != null && b[k] !== '') { const v = +String(b[k]).replace(',', '.'); if (!(v >= 0 && v < 100000)) return send(res, 400, { error: 'Цена и курс — числа, например 0.75 и 80' }, req), true; S[k] = v; }
-        if (b.dayTok != null) { const v = b.dayTok === '' ? 0 : +String(b.dayTok).replace(/\s/g, ''); if (!(v >= 0 && v < 1e10)) return send(res, 400, { error: 'Лимит токенов — целое число, например 2000000, или 0 без лимита' }, req), true; S.dayTok = Math.round(v); }
+        if (b.dayTok != null) { const v = b.dayTok === '' ? 0 : +String(b.dayTok).replace(/\s/g, ''); if (!(v >= 0 && v < 1e10)) return send(res, 400, { error: 'Лимит — число токенов платформы, например 2000, или 0 без лимита' }, req), true; S.dayTok = Math.round(v); }
         if (b.userTok && typeof b.userTok === 'object') for (const [uid, x] of Object.entries(b.userTok)) {
           if (!/^\d+$/.test(uid)) continue; S.userTok = S.userTok || {};
           if (x == null || x === '') delete S.userTok[uid];
-          else { const v = +String(x).replace(/\s/g, ''); if (!(v >= 0 && v < 1e10)) return send(res, 400, { error: 'Лимит токенов — целое число, например 2000000, или 0 без лимита' }, req), true; S.userTok[uid] = Math.round(v); }
+          else { const v = +String(x).replace(/\s/g, ''); if (!(v >= 0 && v < 1e10)) return send(res, 400, { error: 'Лимит — число токенов платформы, например 2000, или 0 без лимита' }, req), true; S.userTok[uid] = Math.round(v); }
         }
         if (b.prompts && typeof b.prompts === 'object') for (const st of ['loc', 'comp', 'flat']) if (typeof b.prompts[st] === 'string') {
           const t = b.prompts[st].trim().slice(0, 8000);
