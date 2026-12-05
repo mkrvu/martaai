@@ -25,7 +25,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .app{position:fixed;inset:0;display:flex;overflow:hidden}
 /* list */
 .list{width:380px;flex:none;display:flex;flex-direction:column;overflow:hidden;border-right:.5px solid var(--sep);background:#000;position:relative}
-.lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
+.lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:8px}
+.tokr{pointer-events:auto;width:24px;height:24px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}.tokr svg{display:block}
+.tokr[hidden]{display:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
 .pill{background:#1c1c1e;border-radius:20px;padding:9px 15px;font-size:16px;font-weight:500;min-height:40px}
 .pill.demo{background:linear-gradient(135deg,#7c5cf0,#5b6cf2);display:flex;align-items:center;gap:6px}
 .round{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--blue)}
@@ -358,7 +360,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
    <div class="view" id="vChats">
     <div class="lhead">
       <button class="pill demo" id="demoBtn" style="visibility:hidden" tabindex="-1" aria-hidden="true">▶ Демо</button>
-      <div class="ltitle">Чаты</div>
+      <div class="ltitle"><button class="tokr" id="tokR" type="button" hidden aria-label="Токены на сегодня"></button>Чаты</div>
       <div class="rbtns"><button class="round rf" id="rfBtn" aria-label="Обновить страницу" title="Обновить страницу" onclick="location.reload()"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button><button class="round" id="newBtn" aria-label="Новый клиент"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button></div>
     </div>
     <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><input id="q" placeholder="Поиск клиента" autocomplete="off"></div>
@@ -935,7 +937,7 @@ function realNotes(c){const ns=(c.client&&c.client.notes)||[];let add=0;
   const m=msg({t:'note',text:txt,time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++}
  if(add&&openId===c.id){const w=$('#wrap'),ms=$('#msgs');if(w){const bot=ms.scrollHeight-ms.scrollTop-ms.clientHeight<80;w.innerHTML=c.msgs.map(m=>mHTML(c,m)).join('');if(bot)ms.scrollTop=ms.scrollHeight}}}
 // подборка изменилась на сервере (Марта добавила новые квартиры сама, решение с другого устройства)
-function realRefresh(c){if(c.rfT)return;c.rfT=setTimeout(async()=>{c.rfT=null;try{const j=await api('/api/chats/'+c.tid+'/pick');setPick(c,j);renderList();if(openId===c.id){hmBadge();const L=$('#layer .panel[data-real]');if(L&&L._redraw)L._redraw()}}catch(e){}},300)}
+function realRefresh(c){tokLoad();if(c.rfT)return;c.rfT=setTimeout(async()=>{c.rfT=null;try{const j=await api('/api/chats/'+c.tid+'/pick');setPick(c,j);renderList();if(openId===c.id){hmBadge();const L=$('#layer .panel[data-real]');if(L&&L._redraw)L._redraw()}}catch(e){}},300)}
 async function realNote(c,text){const m=push(c.id,msg({t:'note',text,ts:Date.now()}));c.setMode(false);
  let j;try{j=await api('/api/chats/'+c.tid+'/note',{body:{text}})}catch(er){toast(mErrText(er));removeMsg(c.id,m);return}
  c.client=j.client;const n=j.client.notes[j.client.notes.length-1];if(n)m.nk='n'+n.at;c.reqText=j.client.req;await sleep(450);
@@ -1132,7 +1134,7 @@ function toMsgs(list){const out=[];let ld='';for(const x of list){const dd=DAYF(
 function martaHello(conn){const nm=(SES&&SES.user.name||'').split(' ')[0];const c=C.marta;
  c.msgs=[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:now(),html:conn?`Здравствуйте${nm?', '+esc(nm):''}! Здесь ваши чаты с клиентами из Telegram. Отвечать можно прямо отсюда — клиент получит сообщение от вас.<br><br>Старые сообщения Telegram ботам не отдаёт, поэтому переписка появляется с момента подключения.`:`Здравствуйте${nm?', '+esc(nm):''}! Чтобы здесь появились ваши чаты с клиентами, подключите меня в Telegram:<br>• <b>Настройки → Telegram для бизнеса → Чат-боты</b><br>• введите <b>${esc(SES&&SES.user.bot||BOT)}</b>, включите «Отвечать на сообщения»<br><br>Для этого нужен Telegram Premium. Переписка появится с момента подключения.`})];
  c.pv=conn?'Чаты из Telegram подключены':'Подключите меня в Telegram для бизнеса';c.time='';if(openId==='marta')openChat('marta')}
-function enterReal(){if(REAL)return;REAL=true;RV=null;
+function enterReal(){if(REAL)return;REAL=true;RV=null;setTimeout(tokLoad,300);
  for(const id of order.slice())if(!C[id].marta){delete C[id]}order.length=0;order.push('marta');
  for(const id in C)if(!C[id].marta)delete C[id];
  $('#demoBtn')&&($('#demoBtn').hidden=true);openId=null;if(innerWidth>=760)$('#pane').innerHTML='';$('#app').classList.remove('chat');
@@ -1157,7 +1159,7 @@ function applyChats(list){const GK=Object.keys(GR);
   c.last=s.last;c.unread=id===openId?0:s.unread;if(id===openId&&s.unread)api('/api/chats/'+s.id+'/read',{body:{}}).catch(()=>{})}
  const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);renderList()}
 function afterLogin(restore){$('#auth').hidden=true;$('#hint')?.remove();clearTimeout(lgT);sessionStorage.removeItem('marta-demo');const adm=SES&&SES.user.role==='admin';document.querySelector('.tab[data-tab="admin"]').hidden=!adm;document.querySelector('.tab[data-tab="profile"] .pav').textContent=SES?iniOf(SES.user.name):'АГ';const sv=restore&&sessionStorage.getItem('marta-tab');setTab(sv&&(sv!=='admin'||adm)?sv:adm?'admin':'chats');if(!restore)sessionStorage.removeItem('marta-chat');enterReal()}
-async function logout(){if(SES){api('/api/logout',{body:{}}).catch(()=>{});SES=null;saveSes()}sessionStorage.removeItem('marta-demo');if(REAL){location.reload();return}document.querySelector('.tab[data-tab="admin"]').hidden=true;setTab('chats');showAuth()}
+async function logout(){TOK=null;tokDraw();if(SES){api('/api/logout',{body:{}}).catch(()=>{});SES=null;saveSes()}sessionStorage.removeItem('marta-demo');if(REAL){location.reload();return}document.querySelector('.tab[data-tab="admin"]').hidden=true;setTab('chats');showAuth()}
 (()=>{const sv=$('#aAv');if(!sv)return;$('#aBlob').setAttribute('d',BLOB);const gz=sv.querySelector('.gz'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
  const look=()=>{if($('#auth').hidden)return setTimeout(look,2000);const P=[[0,0],[0,0],[-5,0],[5,0],[-4,-3],[4,-3],[-3,3],[3,3],[0,-3.5]],p=P[Math.floor(Math.random()*P.length)];gz.style.transform=`translate(${p[0]}px,${p[1]}px)`;setTimeout(look,900+Math.random()*2200)};
  const blink=(n=1)=>{sv.classList.add('bl');setTimeout(()=>{sv.classList.remove('bl');if(n>1)setTimeout(()=>blink(n-1),160)},120)};
@@ -1170,9 +1172,16 @@ const dt=t=>t?new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'short',ho
 const genPass=()=>{const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',v=new Uint32Array(12);crypto.getRandomValues(v);return[...v].map(x=>a[x%a.length]).join('')};
 let MDIRTY=false;
 const SRC={marta:'изменён в Марте',crm:'из CRM',default:'стандартный'};
+let MT=null;
+const utkTxt=id=>{if(!MT||!MT.tokToday)return'';const t=MT.tokToday[id];if(!t)return'';const own=MT.settings.userTok&&MT.settings.userTok[id]!=null;return`токены сегодня ${fmtK(t.used)}${t.limit?' из '+fmtK(t.limit):', без лимита'}${own?' (свой лимит)':''}${t.over?', лимит исчерпан':''}`};
+function utkFill(){document.querySelectorAll('.utk[data-u]').forEach(e=>{e.textContent=utkTxt(e.dataset.u)})}
+function utkEdit(id,u){if(!MT)return;const own=MT.settings.userTok&&MT.settings.userTok[id],g=MT.settings.dayTok||0;
+ sheet(`<div class="sg"><div class="h"><b>Лимит токенов в день${u?': '+esc(u.name):''}</b>Общий лимит ${g?fmtK(g):'не задан'}. Свой лимит заменяет общий, 0 значит без лимита</div><div style="padding:4px 14px 12px"><input class="fsearch" id="utkIn" inputmode="numeric" autocomplete="off" placeholder="Например 2000000" value="${own!=null?own:''}" aria-label="Лимит токенов в день"></div><button class="it bold" data-r="save">Сохранить</button>${own!=null?'<button class="it" data-r="clr">Вернуть общий лимит</button>':''}</div><div class="sg"><button class="it" data-r="x">Отмена</button></div>`,
+ async k=>{if(k!=='save'&&k!=='clr'){closeLayer();return}const v=k==='clr'?null:$('#utkIn').value.trim();if(k==='save'&&v===''){toast('Введите число или нажмите «Вернуть общий лимит»');return}closeLayer();
+  try{await api('/api/admin/marta',{body:{userTok:{[id]:v}}});toast('Лимит сохранён');renderMarta();if(String(id)===String(SES.user.id))tokLoad()}catch(er){toast(er.message)}})}
 async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  try{[M,H]=await Promise.all([api('/api/admin/marta'),api('/api/health').catch(()=>({}))])}catch(er){box.innerHTML=`<div data-sec="conn"><h3>Марта</h3><div class="grp"><div class="empty" style="padding:14px 0">${esc(er.message)}</div></div></div>`;return}
- if(!$('#admMarta')||MDIRTY)return;const st=M.settings,cr=M.crm,ai=String(H.openai||'');
+ MT=M;utkFill();if(!$('#admMarta')||MDIRTY)return;const st=M.settings,cr=M.crm,ai=String(H.openai||'');
  const aiOk=/^доступен/.test(ai),crOk=cr.count>0&&!cr.error,today=M.usage[M.usage.length-1],td=new Date().toISOString().slice(0,10);
  const mo=new Date(Date.now()+3*36e5).toISOString().slice(0,7),RUB=x=>x?(x.in*st.priceIn+x.out*st.priceOut)/1e6*st.usdRub:0,R=v=>v<1?v.toFixed(2).replace('.',',')+' ₽':Math.round(v).toLocaleString('ru-RU')+' ₽';
  const sp=(M.spend||[]).map(u=>{const m=u.months[mo]||{calls:0,in:0,out:0,runs:0,w:0},all=Object.values(u.months).reduce((a,x)=>a+RUB(x),0);return{...u,m,rub:RUB(m),all}}).filter(u=>u.m.runs||u.all).sort((a,b)=>b.rub-a.rub);
@@ -1190,6 +1199,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  <div class="kvf"><label for="mPi">Цена OpenAI, $ за 1 млн входящих токенов</label><input id="mPi" inputmode="decimal" autocomplete="off" value="${st.priceIn}"></div>
  <div class="kvf"><label for="mPo">Цена OpenAI, $ за 1 млн исходящих токенов</label><input id="mPo" inputmode="decimal" autocomplete="off" value="${st.priceOut}"></div>
  <div class="kvf"><label for="mUr">Курс доллара, ₽</label><input id="mUr" inputmode="decimal" autocomplete="off" value="${st.usdRub}"></div>
+ <div class="kvf"><label for="mDt">Дневной лимит токенов на сотрудника, 0 без лимита</label><input id="mDt" inputmode="numeric" autocomplete="off" value="${st.dayTok||0}"></div>
  <button class="tgb" type="submit" style="margin:10px 0 4px">Сохранить настройки</button></form><small class="tgh">Ключи хранятся только на сервере Марты и не показываются целиком. В CRM передаётся только ключ доступа к квартирам — контакты собственников Марта не получает</small>
 </div><div data-sec="pr">${['loc','comp','flat'].map(k=>`<div class="grp"><div class="kv"><span>${PART[k]}</span><span>${SRC[M.prompts[k].src]}</span></div><textarea class="adm-ta" data-pr="${k}" aria-label="Промпт: ${PART[k]}">${esc(M.prompts[k].text)}</textarea><div class="btnrow" style="padding-bottom:10px"><button class="tgb" data-prs="${k}">Сохранить</button>${M.prompts[k].src==='marta'?`<button class="tgb g" data-prr="${k}">Вернуть ${M.prompts[k].text&&'из CRM / стандартный'}</button>`:''}</div></div>`).join('')}<small class="tgh">К каждому промпту автоматически дописывается «Карта знаний». Пустой промпт или «Вернуть» — берётся промпт из CRM, а если его нет — стандартный</small>
  </div><div data-sec="stats"><h3>Использование</h3><div class="grp"><div class="kv"><span>Подборов сегодня</span><span>${M.log.filter(x=>new Date(x.at).toISOString().slice(0,10)===td).length}</span></div><div class="kv"><span>Запросов к ИИ сегодня</span><span>${today&&today.d===td?today.calls+', '+fmtK(today.in+today.out)+' токенов':'0'}</span></div><div class="kv"><span>За 14 дней</span><span>${tot.c}, ${fmtK(tot.t)} токенов</span></div>${M.geo?`<div class="kv"><span>Поиск адресов на карте</span><span>${esc(geoTxt(M.geo))}</span></div>`:''}</div>
@@ -1198,7 +1208,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  B.addEventListener('input',()=>{MDIRTY=true});
  const save=async(body,msg)=>{try{await api('/api/admin/marta',{body});toast(msg);MDIRTY=false;renderMarta()}catch(er){toast(er.message)}};
  $('#mSync').onclick=async e=>{e.target.disabled=true;e.target.textContent='Обновляю…';try{const j=await api('/api/admin/marta/sync',{body:{}});toast(j.error?'CRM: '+j.error:'Квартир из CRM: '+j.count)}catch(er){toast(er.message)}MDIRTY=false;renderMarta()};
- $('#mSet').onsubmit=e=>{e.preventDefault();const b={model:$('#mMd').value,crmUrl:$('#mCu').value,priceIn:$('#mPi').value,priceOut:$('#mPo').value,usdRub:$('#mUr').value};if($('#mOk').value.trim())b.openaiKey=$('#mOk').value.trim();if($('#mCt').value.trim())b.crmToken=$('#mCt').value.trim();save(b,'Настройки Марты сохранены')};
+ $('#mSet').onsubmit=e=>{e.preventDefault();const b={model:$('#mMd').value,crmUrl:$('#mCu').value,priceIn:$('#mPi').value,priceOut:$('#mPo').value,usdRub:$('#mUr').value,dayTok:$('#mDt').value};if($('#mOk').value.trim())b.openaiKey=$('#mOk').value.trim();if($('#mCt').value.trim())b.crmToken=$('#mCt').value.trim();save(b,'Настройки Марты сохранены')};
  B.querySelectorAll('[data-prs]').forEach(x=>x.onclick=()=>{const k=x.dataset.prs;save({prompts:{[k]:B.querySelector(`[data-pr="${k}"]`).value}},'Промпт сохранён')});
  B.querySelectorAll('[data-prr]').forEach(x=>x.onclick=()=>save({prompts:{[x.dataset.prr]:''}},'Промпт возвращён'))}
 const MON=m=>{const[y,mm]=m.split('-');return['ЯНВАРЬ','ФЕВРАЛЬ','МАРТ','АПРЕЛЬ','МАЙ','ИЮНЬ','ИЮЛЬ','АВГУСТ','СЕНТЯБРЬ','ОКТЯБРЬ','НОЯБРЬ','ДЕКАБРЬ'][+mm-1]+' '+y};
@@ -1216,7 +1226,7 @@ async function renderAdmin(){const v=$('#vAdmin');clearTimeout(admT);if(!SES||SE
  if($('#vAdmin').hidden)return;const ae=document.activeElement,keep=ae&&v.contains(ae)&&/^(INPUT|TEXTAREA)$/.test(ae.tagName)&&ae.value;if(keep)return(admT=setTimeout(renderAdmin,10000));
  const b=ADM.bot,cs=ADM.connections,us=ADM.users,oldM=$('#admMarta'),pf0=v.querySelector('.pf'),y0=pf0?pf0.scrollTop:0;
  const cn=u=>cs.find(c=>c.user_id===u.id),cst=c=>!c?'бот не подключён к переписке':c.is_enabled?(c.can_reply?'✓ бот подключён, может отвечать':'бот подключён без права отвечать'):'отключил бота';
- const staff=us.map(u=>{const c=cn(u);return`<div class="arow"><div class="pav" style="width:40px;height:40px;font-size:15px;flex:none;${u.blocked?'filter:grayscale(1);opacity:.5':''}">${esc(iniOf(u.name))}</div><div class="ai"><b>${esc(u.name)}</b><span>@${esc(u.login)}, ${u.role==='admin'?'администратор':'риелтор'}${u.blocked?', заблокирован':''}</span><small>${cst(c)}${c&&c.msgs?', сообщений: '+c.msgs:''}</small><small>вход ${dt(u.lastLogin)}</small></div>${u.id===SES.user.id?'':`<div class="abt">${u.blocked?`<button class="lnk" data-ua="${u.id}/unblock">Разблокировать</button>`:`<button class="lnk red" data-ua="${u.id}/block">Заблокировать</button>`}<button class="lnk" data-ua="${u.id}/${u.role==='admin'?'realtor':'admin'}">${u.role==='admin'?'Снять админа':'Сделать админом'}</button></div>`}</div>`}).join('')+cs.filter(c=>!c.account).map(c=>`<div class="arow"><div class="pav" style="width:40px;height:40px;font-size:15px;flex:none;${c.is_enabled?'':'filter:grayscale(1);opacity:.6'}">${esc(iniOf(c.name||c.username))}</div><div class="ai"><b>${esc(c.name||'Без имени')}</b><span>${c.username?'@'+esc(c.username):'ник скрыт, id '+c.user_id}</span><small>${cst(c)}, с ${dt(c.date)}${c.msgs?', сообщений: '+c.msgs:''}</small><small>ещё не входил в сервис</small></div></div>`).join('');
+ const staff=us.map(u=>{const c=cn(u);return`<div class="arow"><div class="pav" style="width:40px;height:40px;font-size:15px;flex:none;${u.blocked?'filter:grayscale(1);opacity:.5':''}">${esc(iniOf(u.name))}</div><div class="ai"><b>${esc(u.name)}</b><span>@${esc(u.login)}, ${u.role==='admin'?'администратор':'риелтор'}${u.blocked?', заблокирован':''}</span><small>${cst(c)}${c&&c.msgs?', сообщений: '+c.msgs:''}</small><small>вход ${dt(u.lastLogin)}</small><small class="utk" data-u="${u.id}">${utkTxt(u.id)}</small></div>${u.id===SES.user.id?`<div class="abt"><button class="lnk" data-utok="${u.id}">Лимит токенов</button></div>`:`<div class="abt"><button class="lnk" data-utok="${u.id}">Лимит токенов</button>${u.blocked?`<button class="lnk" data-ua="${u.id}/unblock">Разблокировать</button>`:`<button class="lnk red" data-ua="${u.id}/block">Заблокировать</button>`}<button class="lnk" data-ua="${u.id}/${u.role==='admin'?'realtor':'admin'}">${u.role==='admin'?'Снять админа':'Сделать админом'}</button></div>`}</div>`}).join('')+cs.filter(c=>!c.account).map(c=>`<div class="arow"><div class="pav" style="width:40px;height:40px;font-size:15px;flex:none;${c.is_enabled?'':'filter:grayscale(1);opacity:.6'}">${esc(iniOf(c.name||c.username))}</div><div class="ai"><b>${esc(c.name||'Без имени')}</b><span>${c.username?'@'+esc(c.username):'ник скрыт, id '+c.user_id}</span><small>${cst(c)}, с ${dt(c.date)}${c.msgs?', сообщений: '+c.msgs:''}</small><small>ещё не входил в сервис</small></div></div>`).join('');
  const nStaff=us.length+cs.filter(c=>!c.account).length;
  const row=(k,t,g,ic,hint)=>`<button class="prow" data-asub="${k}"><span class="pic" style="background:${g}">${ic}</span><span class="ptx">${t}</span>${hint?`<span class="phn">${hint}</span>`:''}<span class="pch">›</span></button>`;
  const I=d=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -1230,6 +1240,7 @@ async function renderAdmin(){const v=$('#vAdmin');clearTimeout(admT);if(!SES||SE
  if(oldM)$('#admMarta').replaceWith(oldM);if(!MDIRTY)renderMarta();{const pf=v.querySelector('.pf');if(pf)pf.scrollTop=y0}
  if($('#botChg'))$('#botChg').onclick=()=>{$('#botF').hidden=false;$('#botTok').focus()};
  $('#botF').onsubmit=async e=>{e.preventDefault();const t=$('#botTok').value.trim();if(!t)return;try{const j=await api('/api/admin/bot',{body:{token:t}});toast('Бот @'+j.bot+' подключён');ADM=null;renderAdmin()}catch(er){toast(er.message)}};
+ v.querySelectorAll('[data-utok]').forEach(x=>x.onclick=()=>utkEdit(x.dataset.utok,us.find(u=>String(u.id)===x.dataset.utok)));
  v.querySelectorAll('[data-ua]').forEach(x=>x.onclick=async()=>{const[id,act]=x.dataset.ua.split('/');try{await api('/api/admin/users/'+id+'/'+act,{body:{}});toast({block:'Заблокирован',unblock:'Разблокирован',admin:'Теперь администратор',realtor:'Теперь риелтор'}[act]);renderAdmin()}catch(er){toast(er.message)}});
  v.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>sheet(`<div class="sg"><div class="h"><b>Удалить доступ @${esc(x.dataset.del)}?</b>Риэлтор больше не сможет войти. Подключение бота в его Telegram останется, пока он сам его не отключит</div><button class="it red" data-r="del">Удалить</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,async r=>{closeLayer();if(r!=='del')return;try{await api('/api/admin/users/'+encodeURIComponent(x.dataset.del),{method:'DELETE'});toast('Доступ удалён');renderAdmin()}catch(er){toast(er.message)}}));
  admT=setTimeout(renderAdmin,10000)}
@@ -1302,6 +1313,16 @@ function renderNtf(v){const demo=!SES,st=demo?(UI.ntf||{}):NTF,ok=demo||ntfOk();
 function ntfGo(chat){if(!chat)return;const id='t'+chat;try{sessionStorage.setItem('marta-chat',id)}catch(e){}if(SES){setTab('chats');if(C[id])openChat(id)}}
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.marta==='open')ntfGo(e.data.chat)});
 {const q=new URLSearchParams(location.search).get('chat');if(q){try{sessionStorage.setItem('marta-chat','t'+q);sessionStorage.setItem('marta-tab','chats')}catch(e){}history.replaceState(null,'',location.pathname+location.hash)}}
+/* ============ дневной лимит токенов сотрудника ============ */
+let TOK=null;
+function tokDraw(){const b=$('#tokR');if(!b)return;if(!SES||!TOK){b.hidden=true;return}b.hidden=false;
+ const f=TOK.limit?Math.min(1,TOK.used/TOK.limit):0,C2=2*Math.PI*9,col=TOK.over?'#ff6b6b':'#a98bff';
+ b.innerHTML=`<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="rgba(169,139,255,.28)" stroke-width="3"/><circle cx="11" cy="11" r="9" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(f*C2).toFixed(2)} ${C2.toFixed(2)}" transform="rotate(-90 11 11)" ${f?'':'opacity="0"'}/>${TOK.limit?'':'<circle cx="11" cy="11" r="3" fill="#a98bff"/>'}</svg>`;
+ const t=TOK.limit?`Токены на сегодня: ${fmtK(TOK.used)} из ${fmtK(TOK.limit)}`:`Токены на сегодня: ${fmtK(TOK.used)}, без лимита`;b.title=t;b.setAttribute('aria-label',t)}
+async function tokLoad(){if(!SES||API==null)return;try{TOK=await api('/api/tokens')}catch(e){}tokDraw()}
+document.addEventListener('click',e=>{if(!e.target.closest('#tokR')||!TOK)return;const L=TOK.limit,left=Math.max(0,L-TOK.used),pc=L?Math.min(100,Math.round(TOK.used/L*100)):0;
+ sheet(`<div class="sg"><div class="h"><b>Токены на сегодня</b>${L?`Использовано ${fmtK(TOK.used)} из ${fmtK(L)} (${pc}%). ${TOK.over?'Лимит исчерпан: подбор и Слежка остановлены до 00:00 по Москве':'Осталось '+fmtK(left)}`:`Использовано ${fmtK(TOK.used)}. Дневной лимит не задан`}<br><br>Токены тратятся на подбор квартир и Слежку. Счётчик обнуляется в 00:00 по Москве${SES&&SES.user.role==='admin'?'. Лимиты задаются в админке: «Настройки» и «Сотрудники»':''}</div></div><div class="sg"><button class="it bold" data-r="x">Понятно</button></div>`,()=>closeLayer())});
+setInterval(tokLoad,30000);
 function bindLook(v){
  v.onclick=e=>{const t=e.target.closest('[data-theme-set]'),a=e.target.closest('[data-acc]'),w=e.target.closest('[data-wall]');
   if(t){UI.theme=t.dataset.themeSet}else if(a){UI.accent=a.dataset.acc}else if(w){if(w.dataset.wall==='gallery'){$('#wallFile').click();return}UI.wall=w.dataset.wall}else return;
