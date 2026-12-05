@@ -123,10 +123,12 @@ const MAX_MSGS = 400;
 const nameOf = x => [x.first_name, x.last_name].filter(Boolean).join(' ') || (x.username ? '@' + x.username : x.title || 'Без имени');
 function kindOf(m) {
   if (m.photo) return ['photo', m.caption || ''];
-  if (m.video || m.video_note) return ['video', m.caption || ''];
-  if (m.voice || m.audio) return ['voice', ''];
+  if (m.video_note) return ['circle', ''];
+  if (m.video) return ['video', m.caption || ''];
+  if (m.voice) return ['voice', ''];
+  if (m.audio) return ['audio', [m.audio.performer, m.audio.title].filter(Boolean).join(', ') || m.audio.file_name || ''];
   if (m.sticker) return ['sticker', m.sticker.emoji || ''];
-  if (m.document) return ['file', (m.document.file_name || '') + (m.caption ? ' · ' + m.caption : '')];
+  if (m.document) return ['file', (m.document.file_name || '') + (m.caption ? ', ' + m.caption : '')];
   if (m.location || m.venue) return ['geo', ''];
   if (m.contact) return ['contact', nameOf(m.contact)];
   return ['text', m.text || m.caption || ''];
@@ -144,7 +146,9 @@ function storeMsg(c, m, out, key) {
   if (old) { old.text = text; old.k = k; if (key) old.key = key; return old; }
   const x = { id: m.message_id, o: out ? 1 : 0, k, text, d: (m.date || 0) * 1000 || Date.now() };
   if (key) x.key = key;
-  if (m.photo && m.photo.length) x.f = m.photo[m.photo.length - 1].file_id;   // фото показываем в чате (через /m/…)
+  if (m.photo && m.photo.length) x.f = m.photo[m.photo.length - 1].file_id;   // фото, голосовые и видео показываем в чате (через /m/…)
+  const md = m.voice || m.audio || m.video_note || m.video;
+  if (md) { x.f = md.file_id; x.du = md.duration || 0; x.fs = md.file_size || 0; if (m.audio && m.audio.mime_type) x.mt = m.audio.mime_type; }
   if (m.media_group_id) x.g = String(m.media_group_id);
   c.msgs.push(x);
   if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS);
@@ -306,7 +310,7 @@ const server = http.createServer(async (req, res) => {
       const conn = connFor(a.user);
       return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats: chatsFor(a.user.id).map(c => ({
         id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null,
-        msgs: c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id) } : x) })) }, req);
+        msgs: c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id, x.k, x.mt) } : x) })) }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
     if (cm && req.method === 'POST') {

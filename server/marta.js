@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
+const { webmToOgg } = require('./ogg');
 const UALS = new AsyncLocalStorage();   // чей подбор сейчас идёт — чтобы считать расходы ИИ по сотрудникам
 
 const DEF_CRM = 'https://adresacrm.ru';
@@ -95,7 +96,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   async function tgForm(method, fields, files) {
     const fd = new FormData();
     for (const [k, v] of Object.entries(fields)) fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
-    for (const [k, buf] of Object.entries(files)) fd.append(k, new Blob([buf], { type: 'image/jpeg' }), k + '.jpg');
+    for (const [k, f] of Object.entries(files)) { const o = Buffer.isBuffer(f) ? { buf: f, type: 'image/jpeg', name: k + '.jpg' } : f; fd.append(k, new Blob([o.buf], { type: o.type }), o.name); }
     const r = await fetch(`${TG_API}/bot${db.settings.botToken}/${method}`, { method: 'POST', body: fd, signal: AbortSignal.timeout(120000) });
     const j = await r.json().catch(() => ({}));
     if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
@@ -185,13 +186,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     } catch (e) { console.error('слежение:', e.message); } finally { watchBusy = false; }
   }
   setInterval(() => watchTick().catch(() => {}), 60e3).unref();
+  // Слежка выключается каждый день в 21:00 по Москве: Марта пишет об этом в чат, риелтор включает заново, если клиент ещё актуален
+  const OFF_TEXT = 'Выключаю автоподбор для этого чата (Ежедневно в 21:00). Если клиент еще актуален - включи Слежку вручную';
+  function watchOff() {
+    const msk = new Date(Date.now() + 3 * 36e5);
+    const [oh, om] = String(process.env.MARTA_OFF_AT || '21:00').split(':').map(Number);
+    if (msk.getUTCHours() * 60 + msk.getUTCMinutes() < oh * 60 + (om || 0) || db.watchOffDay === day()) return;
+    db.watchOffDay = day(); let n = 0;
+    for (const [uid, all] of Object.entries(db.clients)) {
+      let any = false;
+      for (const cl of Object.values(all)) if (cl.watch) { cl.watch = false; note(cl, 'off', OFF_TEXT); any = true; n++; }
+      if (any && bump) bump(uid);
+    }
+    save(); if (n) console.log('Слежка выключена в 21:00 для чатов:', n);
+  }
+  setInterval(watchOff, 60e3).unref(); setTimeout(watchOff, 5000).unref();
   // кратко для списка чатов: сколько квартир без решения, следит ли Марта, версия подборки
   function pickInfo(uid, chat) {
     const pk = (db.picks[uid] || {})[chat], cl = (db.clients[uid] || {})[chat];
     if (!pk && !cl) return null;
     const dec = (pk && pk.dec) || {}, sent = new Set((pk && pk.sent) || []), q = new Set(((db.queues[uid] || {})[chat] || { items: [] }).items);
     const n = pk && pk.res && pk.res.ok ? pk.res.items.filter((x) => !dec[x.id] && !sent.has(x.id) && !q.has(x.id)).length : 0;
-    return { n, w: !!(cl && cl.watch), v: (pk && pk.ver) || 0 };
+    return { n, w: !!(cl && cl.watch), v: ((pk && pk.ver) || 0) + '.' + (cl ? cl.notes.length : 0) + (cl && cl.watch ? 'w' : '') };
   }
 
   // ---------- отправка квартиры клиенту ----------
@@ -280,30 +296,60 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- фото из переписки Telegram (через бота), по подписанной ссылке ----------
   const msign = (k) => crypto.createHmac('sha256', db.settings.photoSecret).update('m:' + k).digest('hex').slice(0, 20);
-  const mediaPath = (uid, chatId, msgId) => `/m/${uid}/${chatId}/${msgId}.jpg?s=${msign(uid + '/' + chatId + '/' + msgId)}`;
-  async function media(req, res, uid, chatId, msgId) {
+  const EXT = { voice: 'ogg', circle: 'mp4', video: 'mp4', audio: 'mp3', photo: 'jpg' };
+  const CT = { jpg: 'image/jpeg', ogg: 'audio/ogg', mp4: 'video/mp4', mp3: 'audio/mpeg', m4a: 'audio/mp4' };
+  const extOf = (k, mt) => k === 'audio' && /mp4|m4a|aac/.test(mt || '') ? 'm4a' : k === 'audio' && /ogg|opus/.test(mt || '') ? 'ogg' : EXT[k] || 'jpg';
+  const mediaPath = (uid, chatId, msgId, k, mt) => { const e = extOf(k, mt); return `/m/${uid}/${chatId}/${msgId}.${e}?s=${msign(uid + '/' + chatId + '/' + msgId)}`; };
+  const TG_MAX = 20 * 1024 * 1024;   // больше бот скачать не может
+  async function media(req, res, uid, chatId, msgId, ext) {
     const url = new URL(req.url, 'http://x');
     if (url.searchParams.get('s') !== msign(uid + '/' + chatId + '/' + msgId)) { res.writeHead(404); return res.end(); }
     const ch = (db.chats[uid] || {})[chatId], m = ch && ch.msgs.find((x) => String(x.id) === msgId);
     if (!m || !m.f) { res.writeHead(404); return res.end(); }
-    const file = path.join(PH_DIR, 'tg-' + crypto.createHash('sha1').update(m.f).digest('hex') + '.jpg');
+    if (m.fs > TG_MAX) { res.writeHead(413); return res.end(); }
+    const file = path.join(PH_DIR, 'tg-' + crypto.createHash('sha1').update(m.f).digest('hex') + '.' + ext);
     try {
       if (!fs.existsSync(file)) {
         const fi = await tg('getFile', { file_id: m.f });
-        const r = await fetch(`${TG_API}/file/bot${db.settings.botToken}/${fi.file_path}`, { signal: AbortSignal.timeout(30000) });
+        const r = await fetch(`${TG_API}/file/bot${db.settings.botToken}/${fi.file_path}`, { signal: AbortSignal.timeout(120000) });
         if (!r.ok) { res.writeHead(404); return res.end(); }
-        fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { mode: 0o600 });
+        fs.writeFileSync(file + '.tmp', Buffer.from(await r.arrayBuffer()), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
       }
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' });
+      // перемотка аудио и видео (а Safari без этого видео не играет)
+      const size = fs.statSync(file).size, rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      const head = { 'content-type': CT[ext] || 'application/octet-stream', 'cache-control': 'private, max-age=604800', 'accept-ranges': 'bytes' };
+      if (rg) {
+        let a = rg[1] === '' ? size - +rg[2] : +rg[1], b = rg[1] !== '' && rg[2] !== '' ? +rg[2] : size - 1;
+        if (!(a >= 0 && a <= b && b < size)) { res.writeHead(416, { 'content-range': 'bytes */' + size }); return res.end(); }
+        res.writeHead(206, { ...head, 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 });
+        return fs.createReadStream(file, { start: a, end: b }).pipe(res);
+      }
+      res.writeHead(200, { ...head, 'content-length': size });
       fs.createReadStream(file).pipe(res);
-    } catch (e) { res.writeHead(502); res.end(); }
+    } catch (e) { res.writeHead(/too big/i.test(e.message) ? 413 : 502); res.end(); }
+  }
+  // голосовое от риелтора: из браузера приходит WebM/Opus (Chrome, Firefox) или MP4 (Safari)
+  const rawBody = (req, max) => new Promise((ok, bad) => { const parts = []; let n = 0;
+    req.on('data', (d) => { n += d.length; if (n > max) { bad(new Error('слишком длинное голосовое')); req.destroy(); } else parts.push(d); });
+    req.on('end', () => ok(Buffer.concat(parts))); req.on('error', bad); });
+  async function sendVoice(uid, chatId, buf, type, du, key) {
+    const ch = (db.chats[uid] || {})[chatId]; if (!ch) throw new Error('Чат не найден');
+    let file, dur = du;
+    if (/webm/.test(type)) { const r = webmToOgg(buf); file = { buf: r.ogg, type: 'audio/ogg', name: 'voice.ogg' }; dur = r.duration; }
+    else if (/ogg/.test(type)) file = { buf, type: 'audio/ogg', name: 'voice.ogg' };
+    else if (/mp4|m4a|aac/.test(type)) file = { buf, type: 'audio/mp4', name: 'voice.m4a' };
+    else throw new Error('Неизвестный формат записи');
+    const m = await tgForm('sendVoice', { business_connection_id: ch.conn, chat_id: String(ch.id), voice: 'attach://v', ...(dur ? { duration: String(Math.round(dur)) } : {}) }, { v: file });
+    if (!m || !m.message_id) throw new Error('Telegram не принял голосовое');
+    const x = storeMsg ? storeMsg(ch, m, true, key) : null; bump && bump(uid); save();
+    return x;
   }
 
   // ---------- обработчик ----------
   return {
     sync, syncNow, matcher, mediaPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
     async handlePublic(req, res, p) {
-      const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.jpg$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3]); return true; }
+      const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
@@ -338,6 +384,19 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
         const cl = (db.clients[a.user.id] || {})[pm[1]] || null;
         return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]), client: cl }, req), true;
+      }
+      const vm = p.match(/^\/api\/chats\/(-?\d+)\/voice$/);
+      if (vm && req.method === 'POST') {
+        const ch = (db.chats[a.user.id] || {})[vm[1]], conn = ch && db.connections[ch.conn];
+        if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
+        const u = new URL(req.url, 'http://x');
+        try {
+          const buf = await rawBody(req, 15 * 1024 * 1024);
+          if (buf.length < 200) return send(res, 400, { error: 'Голосовое пустое' }, req), true;
+          const x = await sendVoice(a.user.id, vm[1], buf, String(req.headers['content-type'] || ''), +u.searchParams.get('du') || 0, String(u.searchParams.get('key') || '').slice(0, 40));
+          return send(res, 200, { msg: x && { ...x, f: undefined, u: mediaPath(a.user.id, vm[1], x.id, x.k) } }, req), true;
+        } catch (e) { return send(res, 400, { error: 'Голосовое не отправилось: ' + e.message }, req), true; }
       }
       // комментарий Марте (клиент его не видит) и слежение за новыми квартирами
       const cn = p.match(/^\/api\/chats\/(-?\d+)\/(note|watch)$/);
