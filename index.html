@@ -1237,6 +1237,7 @@ function applyChats(list){const GK=Object.keys(GR);
    const ids=new Set(s.msgs.map(x=>x.id)),min=s.msgs.length?s.msgs[0].id:Infinity;
    for(const m of [...c.msgs])if(m.sid!=null&&m.sid>=min&&!ids.has(m.sid))removeMsg(id,m)}
   {const rd=rdOf(c);if(rd!==c.rd0){const o0=c.rd0||0;c.rd0=rd;if(o0)for(const m of c.msgs)if(m.t==='out'&&(m.ts||m.at||0)<rd&&(m.ts||m.at||0)>=o0)upd(id,m)}}
+  if(s.ava&&c.avU!==s.ava){c.avU=s.ava;const im=new Image(),u=API+s.ava;im.onload=()=>{c.photo=u;renderList();if(id===openId&&$('#cap .avt'))$('#cap .avt').innerHTML=av(c,34)};im.src=u}
   c.pk=s.pk||null;c.watch=!!(s.pk&&s.pk.w);if(c.pickInit&&s.pk&&s.pk.v!==c.pkv&&!c.busy)realRefresh(c);
   c.last=s.last;c.unread=id===openId?0:s.unread;if(id===openId&&s.unread)api('/api/chats/'+s.id+'/read',{body:{}}).catch(()=>{})}
  const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);renderList()}

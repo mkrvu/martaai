@@ -370,6 +370,37 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       fs.createReadStream(file).pipe(res);
     } catch (e) { res.writeHead(/too big/i.test(e.message) ? 413 : 502); res.end(); }
   }
+  // аватарка клиента: фото профиля из Telegram (если клиент его не скрыл настройками приватности), кеш на сутки
+  const avatarPath = (uid, chatId) => +chatId > 0 ? `/a/${uid}/${chatId}.jpg?s=${msign('a/' + uid + '/' + chatId)}` : null;
+  const AV_NONE = new Map(), AV_RUN = new Map(), AV_TTL = 864e5;
+  async function avFetch(chatId, file) {
+    const r = await tg('getUserProfilePhotos', { user_id: +chatId, limit: 1 });
+    const sz = r && r.photos && r.photos[0];
+    if (!sz || !sz.length) return false;
+    const pick = sz.filter((x) => x.width >= 160).sort((a, b) => a.width - b.width)[0] || sz[sz.length - 1];
+    const fi = await tg('getFile', { file_id: pick.file_id });
+    const d = await fetch(`${TG_API}/file/bot${db.settings.botToken}/${fi.file_path}`, { signal: AbortSignal.timeout(30000) });
+    if (!d.ok) throw new Error('download ' + d.status);
+    fs.writeFileSync(file + '.tmp', Buffer.from(await d.arrayBuffer()), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+    return true;
+  }
+  async function avatar(req, res, uid, chatId) {
+    const url = new URL(req.url, 'http://x');
+    if (url.searchParams.get('s') !== msign('a/' + uid + '/' + chatId) || !(db.chats[uid] || {})[chatId]) { res.writeHead(404); return res.end(); }
+    const file = path.join(PH_DIR, 'av-' + chatId + '.jpg');
+    let st = null; try { st = fs.statSync(file); } catch {}
+    const fresh = st && Date.now() - st.mtimeMs < AV_TTL;
+    if (!fresh && !(AV_NONE.get(chatId) > Date.now())) {
+      if (!AV_RUN.has(chatId)) AV_RUN.set(chatId, avFetch(chatId, file).catch(() => null).finally(() => AV_RUN.delete(chatId)));
+      const ok = await AV_RUN.get(chatId);
+      if (ok === false) { AV_NONE.set(chatId, Date.now() + 6 * 36e5); try { fs.unlinkSync(file); } catch {} st = null; }
+      else try { st = fs.statSync(file); } catch {}
+    }
+    if (!st) { res.writeHead(404, { 'cache-control': 'private, max-age=3600' }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': st.size, 'cache-control': 'private, max-age=86400' });
+    fs.createReadStream(file).pipe(res);
+  }
+
   // голосовое от риелтора: из браузера приходит WebM/Opus (Chrome, Firefox) или MP4 (Safari)
   const rawBody = (req, max) => new Promise((ok, bad) => { const parts = []; let n = 0;
     req.on('data', (d) => { n += d.length; if (n > max) { bad(new Error('слишком большой файл')); req.destroy(); } else parts.push(d); });
@@ -401,9 +432,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- обработчик ----------
   return {
-    sync, syncNow, matcher, mediaPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
+    sync, syncNow, matcher, mediaPath, avatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
     async handlePublic(req, res, p) {
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
+      const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }
       const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
