@@ -297,6 +297,19 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .row .ring{transform:scale(.85)}
 .swa button{width:66px;font-size:11px}
 .swa svg{width:19px;height:19px}
+
+/* предпросмотр чата по долгому нажатию */
+.pkd{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(0,0,0,.35)}
+.peek{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100% - 28px));display:flex;flex-direction:column;gap:8px;animation:pkin .22s cubic-bezier(.2,.9,.3,1)}
+@keyframes pkin{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
+.pkc{display:flex;flex-direction:column;width:100%;height:min(56vh,470px);border-radius:16px;overflow:hidden;background:var(--wall);text-align:left;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+.pkh{display:flex;gap:10px;align-items:center;padding:9px 12px;background:rgba(28,28,30,.94);flex:none}
+[data-theme=light] .pkh{background:rgba(255,255,255,.95)}
+.pkh .av,.pkh .mlogo{margin:0}
+.pkt{display:flex;flex-direction:column;min-width:0}.pkt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pkt small,.pkt .s{font-size:12.5px;color:var(--sub)}
+.pkm{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:8px 0;pointer-events:none}
+.pkm .wrap{min-height:0;padding:0 10px}
+.pkm .enter{animation:none}
 </style>
 </head>
 <body>
@@ -956,8 +969,12 @@ function togglePause(c){if(c.watch){c.watch=false;push(c.id,msg({t:'sys',text:'�
  else{c.watch=true;push(c.id,msg({t:'sys',text:'Марта снова следит за новыми квартирами'}),{top:false})}if(openId===c.id)openChat(c.id);else renderList()}
 function askDelete(c){sheet(`<div class="sg"><div class="h"><b>Удалить чат «${esc(c.name)}»?</b>Подборки, комментарии Марте и история отправок по этому клиенту тоже удалятся</div><button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r!=='del')return;
  c.queue=[];delete C[c.id];order.splice(order.indexOf(c.id),1);if(openId===c.id){openId=null;$('#app').classList.remove('chat');$('#pane').innerHTML=''}renderList();toast('Чат удалён')})}
-function chatMenu(c){if(c.marta||c.real)return;closeSwipe();
- sheet(`<div class="sg"><div class="h ctxh">${av(c,44)}<b>${esc(c.name)}</b>${c.watch?'Марта следит за новыми квартирами':c.p?'Марта на паузе':'Марта ещё не подбирала'}</div><button class="it" data-r="open">Открыть чат</button>${c.p?`<button class="it" data-r="pause">${c.watch?'Поставить Марту на паузу':'Снять Марту с паузы'}</button>`:''}<button class="it red" data-r="del">Удалить чат</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r==='open')openChat(c.id);if(r==='pause')togglePause(c);if(r==='del')askDelete(c)})}
+function chatMenu(c){if(!c)return;closeSwipe();
+ const items=c.marta||c.real?'':`${c.p?`<button class="it" data-r="pause">${c.watch?'Поставить Марту на паузу':'Снять Марту с паузы'}</button>`:''}<button class="it red" data-r="del">Удалить чат</button>`;
+ $('#layer').innerHTML=`<div class="dim pkd"></div><div class="peek"><button class="pkc" aria-label="Открыть чат ${esc(c.name)}"><div class="pkh">${av(c,38)}<div class="pkt"><b>${esc(c.name)}</b><small>${status(c)}</small></div></div><div class="pkm"><div class="wrap">${c.msgs.length?c.msgs.slice(-40).map(m=>mHTML(c,m)).join(''):'<div class="empty">Здесь пока нет сообщений</div>'}</div></div></button>${items?`<div class="sg">${items}</div>`:''}</div>`;
+ const L=$('#layer');L.querySelector('.dim').onclick=closeLayer;// предпросмотр не отмечает сообщения прочитанными
+ L.querySelector('.pkc').onclick=()=>{closeLayer();openChat(c.id)};
+ L.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{closeLayer();if(b.dataset.r==='pause')togglePause(c);if(b.dataset.r==='del')askDelete(c)})}
 (()=>{const rows=$('#rows');let st=null;
  rows.addEventListener('contextmenu',e=>{const rw=e.target.closest('.rw');if(!rw)return;e.preventDefault();chatMenu(C[rw.dataset.id])});
  rows.addEventListener('touchstart',e=>{const rw=e.target.closest('.rw');if(!rw||e.touches.length>1){st=null;return}const t=e.touches[0];

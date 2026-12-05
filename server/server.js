@@ -14,6 +14,8 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://mkrvu.github.io').split
 const SESSION_DAYS = 30;
 const LOGIN_TTL = 10 * 60e3;
 const TG_API = process.env.TG_API || 'https://api.telegram.org';
+// OpenAI через туннель на зарубежный сервер (relay-georgia.sh с SERVICE=openai)
+const OPENAI_API = process.env.OPENAI_API || 'https://api.openai.com:8444';
 
 /* ---------- хранилище ---------- */
 fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -56,6 +58,12 @@ const dropSessions = uid => { for (const t in db.sessions) if (db.sessions[t].ui
 
 /* ---------- Telegram ---------- */
 const tgState = { bot: null, error: null, polling: false };
+const aiState = { ok: null, error: null };
+async function checkAI() {
+  try { const r = await fetch(OPENAI_API + '/v1/models', { signal: AbortSignal.timeout(10000) }); aiState.ok = true; aiState.error = null; aiState.http = r.status; }
+  catch (e) { aiState.ok = false; aiState.error = (e.cause && (e.cause.code || e.cause.message)) || e.message; }
+}
+setInterval(checkAI, 60e3).unref();
 async function tg(method, body, token = db.settings.botToken) {
   const r = await fetch(`${TG_API}/bot${token}/${method}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -249,7 +257,7 @@ http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
+    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, openai: aiState.ok ? 'доступен' : aiState.ok === false ? 'нет связи: ' + aiState.error : 'проверяю', tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
 
     // ---- вход через бота ----
     if (p === '/api/auth/start' && req.method === 'POST') {
@@ -341,4 +349,4 @@ http.createServer(async (req, res) => {
     console.error(e);
     return send(res, 500, { error: 'Ошибка сервера' }, req);
   }
-}).listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); });
+}).listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); checkAI(); });
