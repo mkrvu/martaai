@@ -170,23 +170,29 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     save();
     if (!r.ok) return { ok: false, error: r.error };
     const by = new Map(crm.objects.map((o) => [o.id, o]));
-    const items = r.items.map((i) => by.get(i.id) && { ...i, flat: card(by.get(i.id), base) }).filter(Boolean);
-    return { ok: true, range: r.range, inRange: r.inRange, evaluated: r.evaluated, items, places: r.places, notFound: r.notFound, who: r.who, wish: r.wish, ms: r.ms };
+    // в подборку — только PICK_MAX самых подходящих
+    const all = r.items.filter((i) => by.has(i.id)).sort((x, y) => y.score - x.score);
+    const items = all.slice(0, PICK_MAX).map((i) => ({ ...i, flat: card(by.get(i.id), base) }));
+    return { ok: true, total: all.length, range: r.range, inRange: r.inRange, evaluated: r.evaluated, items, places: r.places, notFound: r.notFound, who: r.who, wish: r.wish, ms: r.ms };
   }
 
   // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются вместе с решениями по ним
   // reset: «сделать подборку заново» — квартиры без решения убираем, история (отправленные и отклонённые) остаётся
+  const PICK_MAX = +process.env.PICK_MAX || 50;   // квартир без ответа в подборке одновременно
   function mergePick(uid, chat, out, text, base, watch, reset) {
     const u = db.picks[uid] = db.picks[uid] || {}, old = u[chat], now = Date.now();
     if (!out.ok) { if (watch) return 0; u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; return 0; }
     let prev = old && old.res && old.res.ok ? old.res.items : [];
     if (reset && old) { const dec = old.dec || {}, sent = old.sent || []; prev = prev.filter((x) => dec[x.id] || sent.includes(x.id)); }
     const by = new Map(prev.map((x) => [x.id, x]));
-    const fresh = out.items.filter((x) => !by.has(x.id));
-    mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
+    const had = new Set(by.keys());
     for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
-    const items = [...by.values()].sort((x, y) => y.score - x.score);
     const keep = old ? { sent: old.sent || [], seen: old.seen || 0, dec: old.dec || {}, base: old.base } : { sent: [], seen: 0, dec: {} };
+    // без ответа остаются только PICK_MAX лучших; отправленные и отклонённые — история, их не трогаем
+    let k = 0;
+    const items = [...by.values()].sort((x, y) => y.score - x.score).filter((x) => keep.dec[x.id] || keep.sent.includes(x.id) || ++k <= PICK_MAX);
+    const fresh = items.filter((x) => !had.has(x.id));
+    mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
     if (watch) u[chat] = { ...old, ...keep, res: { ...old.res, items }, wat: now, wn: fresh.length, ver: (old.ver || 0) + 1 };
     else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
     return fresh.length;

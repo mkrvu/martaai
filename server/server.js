@@ -146,6 +146,7 @@ function kindOf(m) {
   if (m.contact) return ['contact', nameOf(m.contact)];
   return ['text', m.text || m.caption || ''];
 }
+const CSENT = new Map();   // сессия → версия и отпечатки чатов, отданные ей последними
 const bump = uid => { db.cver[uid] = (db.cver[uid] || 0) + 1; };
 function chatOf(uid, chat, connId) {
   const all = db.chats[uid] = db.chats[uid] || {};
@@ -338,11 +339,19 @@ const server = http.createServer(async (req, res) => {
     // ---- чаты риэлтора ----
     if (p === '/api/chats') {
       const v = db.cver[a.user.id] || 0;
-      if (url.searchParams.get('v') === String(v)) return send(res, 200, { v, same: true }, req);
+      const qv = url.searchParams.get('v');
+      if (qv === String(v)) return send(res, 200, { v, same: true }, req);
       const conn = connFor(a.user);
-      return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats: chatsFor(a.user.id).map(c => ({
-        id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null, ava: MARTA ? MARTA.avatarPath(a.user.id, c.id) : null,
-        msgs: c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id, x.k, x.mt) } : x) })) }, req);
+      // сообщения — только у чатов, которые изменились с версии, что уже есть у этой сессии (иначе на каждое новое сообщение — мегабайты)
+      const prev = CSENT.get(a.token), delta = !!(prev && qv != null && String(prev.v) === qv), hs = new Map();
+      const chats = chatsFor(a.user.id).map(c => {
+        const msgs = c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id, x.k, x.mt) } : x);
+        const h = crypto.createHash('sha1').update(JSON.stringify(msgs)).digest('base64').slice(0, 16); hs.set(String(c.id), h);
+        return { id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null, ava: MARTA ? MARTA.avatarPath(a.user.id, c.id) : null,
+          ...(delta && prev.h.get(String(c.id)) === h ? { keep: 1 } : { msgs }) };
+      });
+      CSENT.delete(a.token); CSENT.set(a.token, { v, h: hs }); if (CSENT.size > 3000) CSENT.delete(CSENT.keys().next().value);
+      return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
     if (cm && req.method === 'POST') {
