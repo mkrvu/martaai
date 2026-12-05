@@ -477,7 +477,7 @@ booted=true;
 for(const id in C){const c=C[id],last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.time=last.time;c.pv=pvOf(last)}}
 
 function pvOf(m){if(m.t==='img')return'<i>Вы: </i>📷 Фото';if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text.replace(/^Инкогнито: /,'инкогнито: '));
- const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?'нашла '+m.found+' квартир':'подбираю квартиры…');if(m.t==='res'&&m.sel)return M+(m.total?'добавила в подборку '+m.total+' '+plural(m.total,'квартиру','квартиры','квартир'):'новых квартир не нашлось');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
+ const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?(m.errText?'подбор не получился':'нашла '+m.found+' квартир'):'подбираю квартиры…');if(m.t==='res'&&m.real)return M+(m.total?'подборка: '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'):'ничего не подошло');if(m.t==='res'&&m.sel)return M+(m.total?'добавила в подборку '+m.total+' '+plural(m.total,'квартиру','квартиры','квартир'):'новых квартир не нашлось');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
 
 /* ============ list ============ */
 function renderList(){tabBadge();
@@ -512,7 +512,7 @@ function openChat(id){
  const w=$('#wrap');for(const m of c.msgs)w.insertAdjacentHTML('beforeend',mHTML(c,m));
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.style.scrollBehavior='auto';ms.scrollTop=ms.scrollHeight;ms.style.scrollBehavior='';
- if(c.real){$('#clip')?.remove()}
+ if(c.real){$('#clip')?.remove();realInit(c)}
  bindInput(c);renderList();
  c.nudged=true;qbar();
 }
@@ -531,8 +531,9 @@ function mHTML(c,m){
  if(m.t==='marta')body=m.html;
  if(m.t==='lst'){const l=byId(m.m.id),x=m.m;body=(x.comp?'<div class="sect">Не подходит по 1 гибкому требованию</div>':'')+`<div class="lc"><div class="ph">${room(l.seed)}</div><div><div class="tt">${esc(l.title)}<span class="pct ${x.comp?'o':'g'}">${x.pct}%</span></div><div class="pr">${rub(l.price)} / мес</div><div class="rs">${x.bad.map(b=>`<div><span class="warn" aria-label="Не подходит">✕</span><span>${esc(b[1])}</span></div>`).join('')}${x.ok.slice(0,3).map(o=>`<div><span class="ok">✓</span><span>${esc(o)}</span></div>`).join('')}</div>${x.why?`<div class="why">${esc(x.why)}</div>`:''}</div></div>`;
   kb=[{t:'Отправить',a:'send',pr:1},{t:'Отклонить',a:'rej'}]}
- if(m.t==='search')body=`<div class="srch"><span class="blob ${m.done?'':'spin'}">${logo(30)}</span><div><b>${esc(m.done?m.doneTitle:m.title)}</b><div class="st" id="sc${m.id}">${m.done?'':'Проверено 0 из '+L.length.toLocaleString('ru-RU')+' объектов'}</div></div></div><div class="prog"><i id="sp${m.id}" style="width:${m.done?100:0}%"></i></div><div class="chips" id="sh${m.id}">${(m.shown||[]).map(x=>`<span class="chip ${x[0]==='?'?'q':''}">${x[0]==='?'?esc(x.slice(1)):'✓ '+esc(x)}</span>`).join('')}</div>`;
- if(m.t==='res'&&m.sel){const n=newOf(c).length;body=m.total?`<b>${esc(m.title)}</b> · ${m.total} ${plural(m.total,'квартира','квартиры','квартир')}`:`Новых подходящих квартир в базе нет. Ослабьте требования через комментарий — я пересчитаю.`;kb=(c.sel||[]).length?[{t:'Открыть подборку'+(n?' · '+n:''),a:'all',pr:1}]:[];cols=1}
+ if(m.t==='search')body=`<div class="srch"><span class="blob ${m.done?'':'spin'}">${logo(30)}</span><div><b>${esc(m.done?m.doneTitle:m.title)}</b><div class="st" id="sc${m.id}">${m.done?(m.errText?esc(m.errText):m.real?'Нашла '+m.found+' '+plural(m.found,'квартиру','квартиры','квартир')+' за '+m.secs+' с':''):m.scT||'Проверено 0 из '+(m.N||L.length).toLocaleString('ru-RU')+' объектов'}</div></div></div><div class="prog"><i id="sp${m.id}" style="width:${m.done?100:(m.prog||0)}%"></i></div><div class="chips" id="sh${m.id}">${(m.shown||[]).map(x=>`<span class="chip ${x[0]==='?'?'q':''}">${x[0]==='?'?esc(x.slice(1)):'✓ '+esc(x)}</span>`).join('')}</div>`;
+ if(m.t==='res'&&m.real){body=m.total?`<b>${esc(m.title)}</b> · ${m.total} ${plural(m.total,'квартира','квартиры','квартир')}`:'Ничего не подошло больше чем на 50%. Попробуйте смягчить требования и запустить поиск ещё раз';kb=m.total?[{t:'Открыть подборку',a:'rall',pr:1}]:[];cols=1}
+ else if(m.t==='res'&&m.sel){const n=newOf(c).length;body=m.total?`<b>${esc(m.title)}</b> · ${m.total} ${plural(m.total,'квартира','квартиры','квартир')}`:`Новых подходящих квартир в базе нет. Ослабьте требования через комментарий — я пересчитаю.`;kb=(c.sel||[]).length?[{t:'Открыть подборку'+(n?' · '+n:''),a:'all',pr:1}]:[];cols=1}
  else if(m.t==='res'){body=m.total?`<b>${esc(m.title||'Подборка готова')}</b> · ${m.total} ${plural(m.total,'квартира','квартиры','квартир')}`:`Подходящих квартир в базе нет. Ослабьте требования через комментарий — я пересчитаю.`;kb=m.total?[{t:'Открыть подборку',a:'all',pr:1}]:[];cols=1}
  if(m.done&&m.t==='marta')kb=[];
  return`<div class="mrow" ${id}>${logo(32)}<div class="mcol"><div class="m"><div class="snd"><span class="n">Марта</span>${m.open?'':'<span class="only">🔒 видите только вы</span>'}</div>${body}${m.t==='search'?'':T()}</div>${kb.length?`<div class="kb" style="--c:${cols}">${kb.map(b=>`<button class="kbb ${b.pr?'pr':''}" data-a="${b.a}" ${b.dis?'disabled':''}>${esc(b.t)}</button>`).join('')}</div>`:''}</div></div>`}
@@ -614,6 +615,7 @@ $('#pane').addEventListener('click',async e=>{
  if(a==='send'){await removeMsg(c.id,m);enqueue(c,m.m.id)}
  if(a==='rej')rejectSheet(c,m.m.id,m.incog?m:null,()=>removeMsg(c.id,m));
  if(a==='all')m.incog?resultsPanel(c,m):resultsPanel(c);
+ if(a==='rall')realResults(m.incog?null:c,m.incog?m.res:c.lastMatch,m.incog?c:null);
  if(a==='start'){m.done=true;upd(c.id,m);startSearch(c,{title:'Ищу квартиры для '+gen(first(c)),cost:12})}
  if(a==='dismiss'){m.done=true;upd(c.id,m)}
  if(a.startsWith('apply:')){m.done=true;upd(c.id,m);parse(decodeURIComponent(a.slice(6)),c.p);refreshHead();startSearch(c,{title:'Пересчитываю подборку',cost:3})}
@@ -635,7 +637,7 @@ function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];if(!c||!c.qu
  const sec=Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=c.queue.length;
  const html=`<div class="qbar"><span class="qi">🕓</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">Очередь: ${n} · след. через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</div><button data-q="now" title="Отправить следующую сейчас">Сейчас</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;
  if(!el.firstChild){el.innerHTML=html}else{el.querySelector('.qt').innerHTML=html.match(/<div class="qt"[^>]*>([\s\S]*?)<\/div><button/)[1]}}
-$('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)resultsPanel(c);return}});
+$('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
  if(b.dataset.q==='open'){queuePanel(c);return}
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,qShift(c),true)}
@@ -670,7 +672,7 @@ const newOf=c=>(c.sel||[]).filter(x=>!stOf(c,x.id));
 const mCount=c=>c.marta?(c.mUnread||0):newOf(c).length;
 function addToSel(c,items){c.sel=c.sel||[];let n=0;for(const x of items){if(stOf(c,x.id))continue;const k=c.sel.findIndex(y=>y.id===x.id);if(k>=0)c.sel[k]=x;else{c.sel.push(x);n++}}hmBadge();return n}
 const SELB='<button class="hm hs" id="hsel" aria-label="Подборка" title="Подборка"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 10.5L12 3.5l8.5 7"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5.5h4v5.5"/></svg></button>';
-const selBtn=c=>(c.sel||[]).length?SELB.replace('</button>',newOf(c).length?`<span class="hb">${newOf(c).length}</span></button>`:'</button>'):'';
+const selBtn=c=>c.real?(c.lastMatch&&c.lastMatch.items.length?SELB:''):(c.sel||[]).length?SELB.replace('</button>',newOf(c).length?`<span class="hb">${newOf(c).length}</span></button>`:'</button>'):'';
 function hmBadge(){const c=C[openId],h=$('#hm');if(!c||!h)return;$('#hsel')?.remove();const b=selBtn(c);if(b)h.insertAdjacentHTML('beforebegin',b)}
 function decide(c,lid,s,r){c.dec=c.dec||{};c.dec[lid]={s,r,at:Date.now()}}
 const galSync=root=>root&&root.querySelectorAll('[data-gal]').forEach(g=>{if(g._b)return;g._b=1;g.addEventListener('scroll',()=>{const i=Math.round(g.scrollLeft/g.clientWidth),w=g.parentNode;w.querySelector('.gn').textContent=(i+1)+' / '+g.children.length;w.querySelectorAll('.gd i').forEach((d,k)=>d.classList.toggle('ga',k===i))},{passive:true})});
@@ -754,6 +756,7 @@ function reqForm(c,incog){
 /* ============ подбор по квартирам из CRM (рабочий режим) ============ */
 const MRES={};let mresSeq=0;
 const PART={loc:'Расположение',comp:'Состав',flat:'Квартира'};
+const SRCN={crm:'Наша',kb:'Кейби',av:'Авито',ci:'ЦИАН',ya:'Яндекс',yu:'Юла',ads:'Объявление'};
 const REPR={cosmetic:'косметический',euro:'евроремонт',design:'дизайнерский',no:'без ремонта'};
 async function matchRun(text){return api('/api/match',{body:{text}})}
 function mErrText(er){return er&&er.message||'Не получилось'}
@@ -765,24 +768,51 @@ async function martaSearch(text){
  upd('marta',w)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mres]');if(b&&MRES[b.dataset.mres])realResults(null,MRES[b.dataset.mres])});
 async function realReq(c,incog){
- dock(c,incog?'Разовый подбор':'Подбор для '+esc(gen(first(c))),`<div><form class="form" id="rqf"><div class="rqtop"><textarea id="rq" aria-label="Запрос клиента" rows="3" placeholder="Например: двушка до 50 000 ₽ рядом с метро Козья слобода, пара с котом, нужна парковка">${incog?'':esc(c.reqText||'')}</textarea></div><div class="mlim" id="mlim"></div>${QC()}<button class="bigbtn" type="submit" id="rqGo" style="background:#7c5cf0">Подобрать</button></form></div>`);
+ dock(c,incog?'Разовый подбор':'Подбор · '+esc(c.name),`<div><form class="form" id="rqf"><div class="rqtop"><textarea id="rq" aria-label="Запрос клиента" rows="3" placeholder="Например: двушка до 50 000 ₽ рядом с метро Козья слобода, пара с котом, нужна парковка">${incog?'':esc(c.reqText||'')}</textarea></div><div class="mlim" id="mlim"></div>${QC()}<button class="bigbtn" type="submit" id="rqGo" style="background:#7c5cf0">Подобрать</button></form></div>`);
  const ta=$('#rq');bindQ($('#rqf'),ta,()=>{});
  api('/api/match/limits').then(l=>{const el=$('#mlim');if(!el)return;el.textContent=!l.ready?'Подбор ещё не настроен администратором':`В базе ${l.count} ${plural(l.count,'квартира','квартиры','квартир')}`+(l.left!=null?` · сегодня осталось подборов: ${l.left} из ${l.max}`:'')}).catch(()=>{});
  $('#rqf').addEventListener('submit',async e=>{e.preventDefault();const v=ta.value.trim();if(!v){ta.focus();return}
-  if(!incog)c.reqText=v;closeLayer();
-  panel(incog?'Разовый подбор':'Подборка · '+esc(c.name),'<div class="bd"><div class="mload"><div class="spin"></div>Марта оценивает квартиры: расположение, состав жильцов и саму квартиру.<br>Обычно 20–60 секунд</div></div>',()=>{});
-  const root=$('#layer .panel');
-  try{const r=await matchRun(v);const m={...r,at:Date.now(),text:v};if(!incog)c.lastMatch=m;
-   if($('#layer .panel')===root)realResults(incog?null:c,m)}
-  catch(er){if($('#layer .panel')===root)root.querySelector('.inner').innerHTML=`<div class="bd"><div class="empty" style="padding:30px 10px">${esc(mErrText(er))}</div></div>`;else toast(mErrText(er))}})}
+  if(c.busy){toast('Марта уже подбирает квартиры для этого клиента');return}
+  closeLayer();if(!incog)c.reqText=v;realSearch(c,v,incog)})}
+// подбор в чате: анимация, как в демо; сам подбор идёт на сервере — из чата можно выйти и вернуться
+const RSTAGES=[[600,'по цене и комнатам'],[3500,'расположение и карта'],[9000,'состав жильцов'],[9600,'сама квартира']];
+function realAnim(c,m,t0){const f=()=>{if(m.done)return;const t=Date.now()-t0,e=Math.min(.96,1-Math.exp(-t/25000));m.prog=e*100;
+  m.scT=`Проверено ${Math.round(e*m.N).toLocaleString('ru-RU')} из ${m.N.toLocaleString('ru-RU')} квартир`;
+  const sc=document.getElementById('sc'+m.id),sp=document.getElementById('sp'+m.id),sh=document.getElementById('sh'+m.id);if(sc)sc.textContent=m.scT;if(sp)sp.style.width=m.prog+'%';
+  while(m.shown.length<RSTAGES.length&&t>=RSTAGES[m.shown.length][0]){const x=RSTAGES[m.shown.length][1];m.shown.push(x);if(sh){sh.insertAdjacentHTML('beforeend',`<span class="chip">✓ ${esc(x)}</span>`);if(openId===c.id)scrollDown()}}
+  requestAnimationFrame(f)};requestAnimationFrame(f)}
+function realDone(c,m,t0,res,err){c.busy=false;m.done=true;m.prog=100;m.secs=((Date.now()-t0)/1000).toFixed(0);
+ if(err){m.doneTitle='Не получилось подобрать';m.errText=err;upd(c.id,m);if(c.id!==openId)banner(c,'подбор не получился');return}
+ m.found=res.items.length;upd(c.id,m);
+ const best=res.items[0];setTimeout(()=>{push(c.id,msg({t:'res',real:true,incog:!!m.incog,res:m.incog?res:null,title:m.incog?'Разовая подборка':'Подборка · '+first(c),total:res.items.length}),{top:false});if(!m.incog)hmBadge();
+  if(c.id!==openId)banner(c,res.items.length?'нашла '+res.items.length+' '+plural(res.items.length,'квартиру','квартиры','квартир')+', лучшая — '+best.score+'%':'ничего не подошло')},450)}
+async function realSearch(c,v,incog){
+ let N=0;try{N=(await api('/api/match/limits')).count}catch(e){}
+ if(incog){const t0=Date.now();c.busy=true;const m=push(c.id,msg({t:'search',real:true,incog:true,title:'Разовый подбор',doneTitle:'Разовая подборка готова',shown:[],N}),{top:false});realAnim(c,m,t0);
+  try{const r=await matchRun(v);realDone(c,m,t0,{...r,at:Date.now(),text:v})}catch(er){realDone(c,m,t0,null,mErrText(er))}return}
+ let prev=0;try{const j=await api('/api/chats/'+c.tid+'/pick');prev=j.last?Math.max(j.last.at||0,j.last.errAt||0):0}catch(e){}
+ try{await api('/api/match',{body:{text:v,chat:c.tid}})}catch(er){toast(mErrText(er));return}
+ realWatch(c,{at:Date.now(),n:N},prev)}
+function realWatch(c,run,prev){c.busy=true;const t0=run.at||Date.now();
+ const m=push(c.id,msg({t:'search',real:true,title:'Ищу квартиры · '+esc(first(c)),doneTitle:'Подборка готова · '+esc(first(c)),shown:[],N:run.n||0}),{top:false});realAnim(c,m,t0);
+ const poll=async()=>{let j;try{j=await api('/api/chats/'+c.tid+'/pick')}catch(e){return setTimeout(poll,4000)}
+  if(j.running)return setTimeout(poll,2500);const l=j.last;
+  if(l&&l.err&&(l.errAt||l.at)>prev)return realDone(c,m,t0,null,l.err);
+  if(l&&l.at>prev&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);return realDone(c,m,t0,c.lastMatch)}
+  realDone(c,m,t0,null,'Подбор прервался — запустите ещё раз')};
+ setTimeout(poll,2500)}
+async function realInit(c){if(c.pickInit)return;c.pickInit=true;
+ try{const j=await api('/api/chats/'+c.tid+'/pick');const l=j.last;
+  if(l&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);if(!c.reqText)c.reqText=l.text;if(openId===c.id)hmBadge()}
+  if(j.running&&!c.busy)realWatch(c,j.running,l?Math.max(l.at||0,l.errAt||0):0)}catch(e){c.pickInit=false}}
 function realCard(x,c,sent){const f=x.flat,ph=f.photos||[];
  const sp=[['Адрес',f.addr],['Район',f.district],['Площадь',f.area?f.area+' м²'+(f.kitchen?', кухня '+f.kitchen+' м²':''):''],['Этаж',f.floor!=null?f.floor+(f.floors?' из '+f.floors:''):''],['Ремонт',REPR[f.repair]||f.repair],['Залог',f.deposit?rub(f.deposit):''],['КУ',f.ku?'включены':''],['Кому',f.whom]].filter(r=>r[1]);
- return`<div class="pc"><div class="galw"><div class="gal" data-gal>${ph.length?ph.map(u=>`<div class="gi"><img loading="lazy" alt="" src="${esc(u)}"></div>`).join(''):'<div class="gi noph">Нет фото</div>'}</div>${ph.length>1?`<span class="gn">1 / ${ph.length}</span><div class="gd">${ph.map((_,i)=>`<i class="${i?'':'ga'}"></i>`).join('')}</div>`:''}</div><div class="pci"><div class="tt">${esc(f.rooms)}${f.area?', '+f.area+' м²':''} <span class="pct g">${x.score}%</span></div><div class="adr">${esc(f.addr)}</div><div class="prw"><div><div class="pr">${rub(f.price)} <small>/ мес</small></div><div class="ad">Обновлена ${ago(f.updated||f.created)}</div></div><button class="exp" type="button" data-exp="${x.id}" aria-label="Развернуть характеристики"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+ return`<div class="pc"><div class="galw"><div class="gal" data-gal>${ph.length?ph.map(u=>`<div class="gi"><img loading="lazy" alt="" src="${esc(u)}"></div>`).join(''):'<div class="gi noph">Нет фото</div>'}</div>${ph.length>1?`<span class="gn">1 / ${ph.length}</span><div class="gd">${ph.map((_,i)=>`<i class="${i?'':'ga'}"></i>`).join('')}</div>`:''}</div><div class="pci"><div class="tt">${esc(f.rooms)}${f.area?', '+f.area+' м²':''} <span class="pct g">${x.score}%</span></div><div class="adr">${esc(f.addr)}${f.metro?' · м. '+esc(f.metro):''}</div><div class="prw"><div><div class="pr">${rub(f.price)} <small>/ мес</small></div><div class="ad">${esc(SRCN[f.src]||f.src||'')}${f.updated||f.created?' · '+(f.src==='crm'?'обновлена ':'')+ago(f.updated||f.created):''}</div></div><button class="exp" type="button" data-exp="${x.id}" aria-label="Развернуть характеристики"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
  <div class="mparts">${['loc','comp','flat'].map(k=>`<span class="${x.parts[k]<60?'lo':''}">${PART[k]} ${x.parts[k]}</span>`).join('')}</div>
  ${['loc','comp','flat'].filter(k=>x.whys[k]).map(k=>`<div class="mwhy"><b>${PART[k]}:</b> ${esc(x.whys[k])}</div>`).join('')}
  <div class="spec" hidden>${sp.map(r=>`<div><span>${r[0]}</span>${esc(r[1])}</div>`).join('')}${f.about?`<div><span>Описание</span>${esc(f.about)}</div>`:''}</div>
  ${c?`<div class="bt"><button class="sbtn${sent?' g':''}" data-lsend="${x.id}" ${sent?'disabled':''}>${sent?'Отправлено ✓':'Отправить клиенту'}</button></div>`:''}</div></div>`}
-function realResults(c,m){c=c&&c.real?c:null;const sent=c?(c.lsent=c.lsent||new Set()):new Set();
+function realResults(c,m){if(!m)return;c=c&&c.real?c:null;const sent=c?(c.lsent=c.lsent||new Set()):new Set();
  const head=`<div class="mlim" style="margin:0 0 8px">${esc(m.text)}</div>${m.places&&m.places.length?`<div class="mplc">${m.places.filter(p=>p.role!=='other').map(p=>`<span class="${p.ok?'':'bad'}">${p.role==='exclude'?'кроме ':''}${esc(p.label||p.name)}${p.ok?'':' — не найдено'}</span>`).join('')}</div>`:''}<div class="mlim" style="margin:0 0 4px">В диапазоне ${m.inRange}, подошло ${m.items.length}${m.left!=null?' · сегодня осталось подборов: '+m.left:''}</div>`;
  const draw=()=>`<div class="bd">${head}${m.items.length?m.items.map(x=>realCard(x,c,sent.has(x.id))).join(''):'<div class="empty" style="padding:30px 0">Ничего не подошло больше чем на 50%. Попробуйте смягчить требования</div>'}</div>`;
  panel(c?'Подборка · '+esc(c.name):'Подборка',draw(),async(e,root)=>{
@@ -961,7 +991,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  const tot=M.usage.reduce((a,d)=>({c:a.c+d.calls,t:a.t+d.in+d.out}),{c:0,t:0});
  $('#admMarta').innerHTML=`<h3>МАРТА · СОСТОЯНИЕ</h3><div class="grp tgc">
  <div class="tgs ${aiOk&&st.openaiKey?'ok':''}"><span class="tgd ${aiOk&&st.openaiKey?'':'w'}"></span><div><b>ИИ (OpenAI) · ${!st.openaiKey?'нет ключа':aiOk?'доступен':'недоступен'}</b><small>${st.openaiKey?'Модель '+esc(st.model)+(aiOk?'':' · '+esc(ai||'нет ответа')):'Вставьте ключ OpenAI ниже'}</small></div></div>
- <div class="tgs ${crOk?'ok':''}"><span class="tgd ${crOk?'':'w'}"></span><div><b>CRM «Адреса» · ${cr.busy?'обновляю…':crOk?cr.count+' '+plural(cr.count,'квартира','квартиры','квартир'):'нет данных'}</b><small>${cr.error?esc(cr.error):`С фото ${cr.withPhotos}, без точки на карте ${cr.noPoint}, станций метро ${cr.stations}`} · обновлено ${dt(cr.at)}</small></div></div>
+ <div class="tgs ${crOk?'ok':''}"><span class="tgd ${crOk?'':'w'}"></span><div><b>CRM «Адреса» · ${cr.busy?'обновляю…':crOk?cr.count+' '+plural(cr.count,'квартира','квартиры','квартир'):'нет данных'}</b><small>${cr.error?esc(cr.error):`${Object.entries(cr.bySrc||{}).map(([k,n])=>(SRCN[k]||k)+' '+n).join(', ')}. С фото ${cr.withPhotos}, без точки на карте ${cr.noPoint}, станций метро ${cr.stations}${(cr.warn||[]).length?'. Не загрузилось: '+cr.warn.join('; '):''}`} · обновлено ${dt(cr.at)}</small></div></div>
  <button class="tgb g" id="mSync">Обновить квартиры из CRM</button></div>
  <div class="grp"><div class="kv"><span>Подборов сегодня</span><span>${M.log.filter(x=>new Date(x.at).toISOString().slice(0,10)===td).length}</span></div><div class="kv"><span>Запросов к ИИ сегодня</span><span>${today&&today.d===td?today.calls+' · '+fmtK(today.in+today.out)+' токенов':'0'}</span></div><div class="kv"><span>За 14 дней</span><span>${tot.c} · ${fmtK(tot.t)} токенов</span></div>${M.geo?`<div class="kv"><span>Поиск адресов на карте</span><span>${esc(geoTxt(M.geo))}</span></div>`:''}</div>
  <h3>МАРТА · НАСТРОЙКИ</h3><form class="grp" id="mSet">

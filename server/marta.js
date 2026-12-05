@@ -8,12 +8,14 @@ const DEF_CRM = 'https://adresacrm.ru';
 const SYNC_MIN = 5;              // раз в сколько минут забирать квартиры из CRM
 const LOG_MAX = 300;             // сколько подборов хранить в журнале
 
-module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send, body, storeMsg, bump }) {
+module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump }) {
   const S = db.settings.marta = Object.assign({ crmUrl: DEF_CRM, crmToken: '', openaiKey: '', model: 'gpt-5.4-mini', dayLimit: 5, prompts: {} }, db.settings.marta || {});
   if (!db.settings.photoSecret) { db.settings.photoSecret = crypto.randomBytes(24).toString('hex'); save(); }
   db.matchLog = db.matchLog || [];
   db.aiUsage = db.aiUsage || {};
   db.matchDay = db.matchDay || {};
+  db.picks = db.picks || {};       // последний подбор в каждом чате: db.picks[uid][chatId] = { at, text, res, sent: [] }
+  const RUN = new Map();           // подборы, которые идут сейчас: 'uid:chatId' → { at, text }
 
   // ---------- квартиры из CRM ----------
   const CRM_FILE = path.join(DATA_DIR, 'crm.json'), PH_DIR = path.join(DATA_DIR, 'photos');
@@ -38,7 +40,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
       // точки, найденные Мартой по адресу, переносим на свежие данные
       const old = new Map(crm.objects.map((x) => [x.id, x]));
       for (const x of o.objects) { const p = old.get(x.id); if (x.lat == null && p && p.lat != null && p.addr === x.addr) { x.lat = p.lat; x.lng = p.lng; } }
-      crm = { objects: o.objects, stations: st.stations || [], prompts: pr || {}, at: new Date().toISOString() };
+      crm = { objects: o.objects, errors: o.errors || [], stations: st.stations || [], prompts: pr || {}, at: new Date().toISOString() };
       fs.writeFileSync(CRM_FILE + '.tmp', JSON.stringify(crm), { mode: 0o600 }); fs.renameSync(CRM_FILE + '.tmp', CRM_FILE);
       sync.at = crm.at; sync.error = null;
     } catch (e) { sync.error = e.name === 'TimeoutError' ? 'CRM не ответила за 30 секунд' : e.cause ? 'нет связи с CRM (' + (e.cause.code || e.cause.message) + ')' : e.message; }
@@ -64,22 +66,37 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
     const d = o.cd || {};
     return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!o.ku, area: d.totalArea || null, kitchen: d.kitchenArea || null,
       floor: d.floor ?? null, floors: d.floors ?? null, district: d.district || '', repair: d.repair || '', amen: Array.isArray(d.amen) ? d.amen : [],
-      about: short(o.about, 1500), whom: short(o.whom, 300), created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
+      about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
       photos: (o.photos || []).slice(0, 10).map((f) => photoUrl(base, f)) };
   }
   const usedToday = (uid) => (db.matchDay[uid] && db.matchDay[uid].d === day()) ? db.matchDay[uid].n : 0;
 
   // ---------- фото: подписанная ссылка, без входа (её открывает и Telegram) ----------
+  // фото из CRM — один раз скачиваем и храним у себя
+  async function photoFile(f) {
+    const file = path.join(PH_DIR, f);
+    if (fs.existsSync(file)) return file;
+    const r = await crmGet('/photo/' + f, true);
+    if (!r.ok) return null;
+    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { mode: 0o600 });
+    return file;
+  }
+  // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
+  async function tgForm(method, fields, files) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+    for (const [k, buf] of Object.entries(files)) fd.append(k, new Blob([buf], { type: 'image/jpeg' }), k + '.jpg');
+    const r = await fetch(`${TG_API}/bot${db.settings.botToken}/${method}`, { method: 'POST', body: fd, signal: AbortSignal.timeout(120000) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
+    return j.result;
+  }
   async function photo(req, res, f) {
     const url = new URL(req.url, 'http://x');
-    if (!/^[a-f0-9]{32}\.jpg$/.test(f) || url.searchParams.get('s') !== sign(f)) { res.writeHead(404); return res.end(); }
+    if (!/^(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg$/.test(f) || url.searchParams.get('s') !== sign(f)) { res.writeHead(404); return res.end(); }
     const file = path.join(PH_DIR, f);
     try {
-      if (!fs.existsSync(file)) {
-        const r = await crmGet('/photo/' + f, true);
-        if (!r.ok) { res.writeHead(404); return res.end(); }
-        fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { mode: 0o600 });
-      }
+      if (!await photoFile(f)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
       fs.createReadStream(file).pipe(res);
     } catch (e) { res.writeHead(502); res.end(); }
@@ -96,11 +113,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
     return lines.join('\n').slice(0, 1000);
   }
 
+  // ---------- подбор: журнал, лимит, карточки квартир ----------
+  async function runMatch(a, text, budget, base) {
+    const lim = a.user.role !== 'admin', max = +S.dayLimit || 5, t0 = Date.now();
+    let r;
+    try { r = await matcher.run(text, { budget }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
+    const entry = { at: Date.now(), uid: a.user.id, who: a.user.name, text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
+      tokens: r.ai ? (r.ai.prompt_tokens || 0) + (r.ai.completion_tokens || 0) : 0, error: r.ok ? (r.aiError || null) : r.error, notFound: r.notFound || [] };
+    db.matchLog.unshift(entry); db.matchLog.length = Math.min(db.matchLog.length, LOG_MAX);
+    if (r.ok && lim) { const u = db.matchDay[a.user.id]; db.matchDay[a.user.id] = { d: day(), n: (u && u.d === day() ? u.n : 0) + 1 }; }
+    save();
+    if (!r.ok) return { ok: false, error: r.error };
+    const by = new Map(crm.objects.map((o) => [o.id, o]));
+    const items = r.items.map((i) => by.get(i.id) && { ...i, flat: card(by.get(i.id), base) }).filter(Boolean);
+    return { ok: true, range: r.range, inRange: r.inRange, evaluated: r.evaluated, items, places: r.places, notFound: r.notFound, who: r.who, wish: r.wish, ms: r.ms,
+      left: lim ? Math.max(0, max - usedToday(a.user.id)) : null };
+  }
+
   // ---------- обработчик ----------
   return {
     sync, syncNow, matcher, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
     async handlePublic(req, res, p) {
-      const m = p.match(/^\/p\/([a-f0-9]{32}\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
+      const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
     async handle(req, res, p, a) {
@@ -115,18 +149,27 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
         const rg = matcher.rangeOf(text, budget);
         if (!rg || !rg.budget || !rg.rooms.length) return send(res, 400, { error: 'Укажите в запросе бюджет и комнатность (или кто будет жить) — без них подбор не запускается' }, req), true;
         if (lim && usedToday(a.user.id) >= max) return send(res, 429, { error: `Подбор — не больше ${max} в день. Завтра снова можно` }, req), true;
-        const t0 = Date.now();
-        let r;
-        try { r = await matcher.run(text, { budget }); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
-        const entry = { at: Date.now(), uid: a.user.id, who: a.user.name, text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
-          tokens: r.ai ? (r.ai.prompt_tokens || 0) + (r.ai.completion_tokens || 0) : 0, error: r.ok ? (r.aiError || null) : r.error, notFound: r.notFound || [] };
-        db.matchLog.unshift(entry); db.matchLog.length = Math.min(db.matchLog.length, LOG_MAX);
-        if (r.ok && lim) { const u = db.matchDay[a.user.id]; db.matchDay[a.user.id] = { d: day(), n: (u && u.d === day() ? u.n : 0) + 1 }; }
-        save();
-        if (!r.ok) return send(res, 400, { error: r.error }, req), true;
-        const by = new Map(crm.objects.map((o) => [o.id, o])), base = baseOf(req);
-        const items = r.items.map((i) => by.get(i.id) && { ...i, flat: card(by.get(i.id), base) }).filter(Boolean);
-        return send(res, 200, { ...r, items, left: lim ? Math.max(0, max - usedToday(a.user.id)) : null }, req), true;
+        const chat = b.chat != null && /^-?\d+$/.test(String(b.chat)) ? String(b.chat) : null, base = baseOf(req);
+        if (chat) {
+          if (!(db.chats[a.user.id] || {})[chat]) return send(res, 404, { error: 'Чат не найден' }, req), true;
+          const key = a.user.id + ':' + chat;
+          if (RUN.has(key)) return send(res, 409, { error: 'Марта уже подбирает квартиры для этого клиента' }, req), true;
+          RUN.set(key, { at: Date.now(), text, n: crm.objects.length });
+          // подбор идёт на сервере: риелтор может выйти из чата и вернуться
+          runMatch(a, text, budget, base).then((out) => {
+            const u = db.picks[a.user.id] = db.picks[a.user.id] || {}, old = u[chat];
+            u[chat] = out.ok || !old ? { at: Date.now(), text, res: out, sent: old ? old.sent : [], err: out.ok ? null : out.error } : { ...old, err: out.error, errAt: Date.now() }; save();
+          }).finally(() => RUN.delete(key));
+          return send(res, 202, { running: true }, req), true;
+        }
+        const out = await runMatch(a, text, budget, base);
+        return send(res, out.ok ? 200 : 400, out.ok ? out : { error: out.error }, req), true;
+      }
+      // последний подбор в чате и идёт ли сейчас новый
+      const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
+      if (pm && req.method === 'GET') {
+        const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
+        return send(res, 200, { running: run, last: pk }, req), true;
       }
       // квартира клиенту в Telegram: альбом фото с подписью (или текст, если фото нет)
       const sm = p.match(/^\/api\/chats\/(-?\d+)\/listing$/);
@@ -137,15 +180,22 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
         const b = await body(req), o = crm.objects.find((x) => x.id === +b.id);
         if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
-        const base = baseOf(req), ph = (o.photos || []).slice(0, 10).map((f) => photoUrl(base, f)), cap = caption(o);
-        let sent;
+        // фото — обычными фотографиями, альбомами по 10; описание — отдельным сообщением после них
+        const cap = caption(o), bufs = [];
+        for (const f of (o.photos || []).slice(0, 30)) { try { const file = await photoFile(f); if (file) bufs.push(fs.readFileSync(file)); } catch (e) { /* без этого фото */ } }
+        const sent = [], to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
         try {
-          if (ph.length > 1) sent = await tg('sendMediaGroup', { business_connection_id: ch.conn, chat_id: ch.id, media: ph.map((u, i) => ({ type: 'photo', media: u, ...(i ? {} : { caption: cap }) })) });
-          else if (ph.length === 1) sent = await tg('sendPhoto', { business_connection_id: ch.conn, chat_id: ch.id, photo: ph[0], caption: cap });
-          else sent = await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap });
+          for (let k = 0; k < bufs.length; k += 10) {
+            const part = bufs.slice(k, k + 10), files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
+            if (part.length > 1) sent.push(...await tgForm('sendMediaGroup', { ...to, media: part.map((_, i) => ({ type: 'photo', media: 'attach://p' + i })) }, files));
+            else sent.push(await tgForm('sendPhoto', { ...to, photo: 'attach://p0' }, files));
+          }
+          sent.push(await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap }));
         } catch (e) { return send(res, 400, { error: 'Telegram не отправил: ' + e.message }, req), true; }
         const ms = [].concat(sent).filter((m) => m && m.message_id);
-        if (storeMsg) { ms.forEach((m) => storeMsg(ch, m, true)); if (bump) bump(a.user.id); save(); }
+        if (storeMsg) ms.forEach((m) => storeMsg(ch, m, true));
+        const pk = (db.picks[a.user.id] || {})[sm[1]]; if (pk && !pk.sent.includes(o.id)) pk.sent.push(o.id);
+        if (bump) bump(a.user.id); save();
         return send(res, 200, { ok: true, ids: ms.map((m) => m.message_id) }, req), true;
       }
       if (a.user.role !== 'admin') return false;
@@ -155,7 +205,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, tg, send,
         const eff = (st) => S.prompts[st] ? 'marta' : crm.prompts[st] ? 'crm' : 'default';
         return send(res, 200, {
           settings: { crmUrl: crmBase(), crmToken: S.crmToken ? '••••' + S.crmToken.slice(-4) : '', openaiKey: S.openaiKey ? '••••' + S.openaiKey.slice(-4) : '', model: S.model, dayLimit: +S.dayLimit || 5 },
-          crm: { count: crm.objects.length, withPhotos: crm.objects.filter((o) => (o.photos || []).length).length, noPoint: crm.objects.filter((o) => o.lat == null).length, stations: crm.stations.length, at: sync.at, error: sync.error, busy: sync.busy },
+          crm: { count: crm.objects.length, withPhotos: crm.objects.filter((o) => (o.photos || []).length).length, bySrc: crm.objects.reduce((a, o) => { const k = o.src || 'crm'; a[k] = (a[k] || 0) + 1; return a; }, {}), warn: crm.errors || [], noPoint: crm.objects.filter((o) => o.lat == null).length, stations: crm.stations.length, at: sync.at, error: sync.error, busy: sync.busy },
           geo: matcher.geoStatus ? matcher.geoStatus() : null,
           usage: days, log: db.matchLog.slice(0, 60),
           prompts: Object.fromEntries(['loc', 'comp', 'flat'].map((st) => [st, { text: S.prompts[st] || crm.prompts[st] || matcher.DEF_PROMPTS[st], src: eff(st) }])),

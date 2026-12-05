@@ -364,5 +364,5 @@ const server = http.createServer(async (req, res) => {
     return send(res, 500, { error: 'Ошибка сервера' }, req);
   }
 });
-try { MARTA = require('./marta')({ db, save, DATA_DIR, OPENAI_API, tg, send, body, storeMsg, bump }); } catch (e) { console.error('Марта (подбор) не запустилась:', e.message); }
+try { MARTA = require('./marta')({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump }); } catch (e) { console.error('Марта (подбор) не запустилась:', e.message); }
 server.listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); checkAI(); });
