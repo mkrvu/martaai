@@ -637,8 +637,19 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
         const id = +b.id;
         if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
-        const pk = (db.picks[a.user.id] || {})[sm[1]];
+        let pk = (db.picks[a.user.id] || {})[sm[1]];
         if (pk && pk.sent.includes(id)) return send(res, 400, { error: 'Эта квартира уже отправлена клиенту' }, req), true;
+        // из разовой подборки: квартира попадает в историю основной подборки клиента (в «Новое» — нет, она уже решена)
+        if (b.inc && typeof b.inc === 'object') {
+          const u = db.picks[a.user.id] = db.picks[a.user.id] || {};
+          if (!pk || !pk.res || !pk.res.ok) pk = u[sm[1]] = { at: Date.now(), text: '', res: { ok: true, items: [] }, sent: [], seen: Date.now(), dec: {}, ver: (pk && pk.ver) || 0, ...(pk && pk.wat ? { wat: pk.wat } : {}) };
+          if (!pk.res.items.some((x) => x.id === id)) {
+            const o = crm.objects.find((x) => x.id === id), num = (v) => Math.max(0, Math.min(100, Math.round(+v) || 0));
+            const pt = b.inc.parts || {}, wh = b.inc.whys || {};
+            pk.res = { ...pk.res, items: [...pk.res.items, { id, score: num(b.inc.score), parts: { loc: num(pt.loc), comp: num(pt.comp), flat: num(pt.flat) },
+              whys: Object.fromEntries(['loc', 'comp', 'flat'].filter((k) => wh[k]).map((k) => [k, short(wh[k], 300)])), flat: card(o, baseOf(req)), added: Date.now(), inc: 1 }] };
+          }
+        }
         if (!q.items.includes(id) && !(q.cur && q.cur.id === id)) { q.items.push(id); if (pk) decide(pk, id, 'q'); bump && bump(a.user.id); }
         save(); qTick();
         return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
