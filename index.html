@@ -26,7 +26,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* list */
 .list{width:380px;flex:none;display:flex;flex-direction:column;overflow:hidden;border-right:.5px solid var(--sep);background:#000;position:relative}
 .lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:8px}
-.tokr{pointer-events:auto;width:24px;height:24px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}.tokr svg{display:block}
+.tokr{pointer-events:auto;width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}.tokr svg{display:block}
 .tokr[hidden]{display:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
 .pill{background:#1c1c1e;border-radius:20px;padding:9px 15px;font-size:16px;font-weight:500;min-height:40px}
 .pill.demo{background:linear-gradient(135deg,#7c5cf0,#5b6cf2);display:flex;align-items:center;gap:6px}
@@ -1362,8 +1362,8 @@ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('messag
 let TOK=null;
 const fmtP=n=>Math.round(n||0).toLocaleString('ru-RU');   // токены платформы: 1 = 1000 токенов OpenAI
 function tokDraw(){const b=$('#tokR');if(!b)return;if(!SES||!TOK){b.hidden=true;return}b.hidden=false;
- const f=TOK.limit?Math.min(1,TOK.used/TOK.limit):0,C2=2*Math.PI*9,col=TOK.over?'#ff6b6b':'#a98bff';
- b.innerHTML=`<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="rgba(169,139,255,.28)" stroke-width="3"/><circle cx="11" cy="11" r="9" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(f*C2).toFixed(2)} ${C2.toFixed(2)}" transform="rotate(-90 11 11)" ${f?'':'opacity="0"'}/>${TOK.limit?'':'<circle cx="11" cy="11" r="3" fill="#a98bff"/>'}</svg>`;
+ const f=TOK.limit?Math.max(0,1-TOK.used/TOK.limit):1,C2=2*Math.PI*7,col=TOK.over?'#ff6b6b':'#a98bff';
+ b.innerHTML=`<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(169,139,255,.28)" stroke-width="2.6"/><circle cx="9" cy="9" r="7" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="${f>=1?'butt':'round'}" stroke-dasharray="${(f*C2).toFixed(2)} ${C2.toFixed(2)}" transform="rotate(-90 9 9)" ${f>0?'':'opacity="0"'}/></svg>`;
  const t=TOK.limit?`Лимиты токенов: баланс ${fmtP(Math.max(0,TOK.limit-TOK.used))} из ${fmtP(TOK.limit)}`:'Лимиты токенов: без лимита';b.title=t;b.setAttribute('aria-label',t)}
 async function tokLoad(){if(!SES||API==null)return;try{TOK=await api('/api/tokens')}catch(e){}tokDraw()}
 document.addEventListener('click',e=>{if(!e.target.closest('#tokR')||!TOK)return;const L=TOK.limit,left=Math.max(0,L-TOK.used),pc=L?Math.min(100,Math.round(TOK.used/L*100)):0;
