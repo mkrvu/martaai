@@ -252,6 +252,10 @@ button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .sg .it{width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:18px;color:var(--blue);border-bottom:.5px solid var(--sep);padding:0 14px}
 .sg .it:last-child{border:0}.sg .it:hover{background:rgba(255,255,255,.05)}
 .sg .it small{font-size:13px;color:var(--sub)}.sg .it.bold{font-weight:600}.sg .it.red{color:var(--red)}
+.medit textarea{display:block;width:calc(100% - 24px);margin:12px;min-height:96px;max-height:40vh;resize:vertical;background:rgba(255,255,255,.06);border:0;border-radius:10px;color:#fff;font:inherit;font-size:16px;line-height:1.35;padding:10px 12px;outline:none}
+.t .ed{font-style:normal;opacity:.85;margin-right:2px}
+.b.mpress{transform:scale(.97);transition:transform .15s}
+.msgs [data-m]{-webkit-touch-callout:none}@media (pointer:coarse){.msgs [data-m]{-webkit-user-select:none;user-select:none}}
 .panel{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 16px));max-height:min(760px,calc(100% - 24px));background:#1c1c1e;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;animation:zoom .25s cubic-bezier(.2,.9,.3,1)}
 .panel .ph1{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:.5px solid var(--sep)}
 .panel .ph1 b{flex:1;font-size:17px}
@@ -546,7 +550,7 @@ function renderList(){tabBadge();
   const mc=mCount(c),bd=(mc?`<span class="badge bm" title="Квартиры без решения">${mc}</span>`:'')+(c.unread?`<span class="badge">${c.unread}</span>`:'');
   const right=c.busy?lring(c):bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
-  const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${lm&&lm.t==='out'&&rdOf(c)<=(lm.ts||lm.at||0)?ICON.one:ICON.dbl}</span>`:'';
+  const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.one}</span>`:'';
   const sw=c.marta||c.real?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
   return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${avM(c,49)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}}
@@ -578,7 +582,8 @@ function openChat(id){
 }
 const ph=c=>c.marta?'Спросите Марту о клиенте…':mode?'Комментарий для Марты…':'Сообщение '+dat(first(c));
 function mHTML(c,m){
- const T=(st0)=>{const st=st0&&c&&c.real&&m.t==='out'?(rdOf(c)>(m.ts||m.at||0)?2:1):st0;return`<span class="t">${m.time}${st?` <span>${st===2?ICON.dbl:ICON.one}</span>`:''}</span>`};
+ // одна галочка всегда: Telegram не сообщает боту, прочитал ли клиент — не создаём ложного впечатления
+ const T=(st)=>`<span class="t">${m.e?'<i class="ed">изменено</i> ':''}${m.time}${st?` <span>${ICON.one}</span>`:''}</span>`;
  const id=`data-m="${m.id}"`;
  if(m.t==='date')return`<div class="datechip" ${id}>${esc(m.text)}</div>`;
  if(m.t==='sys')return`<div class="sys" ${id}>${esc(m.text)}</div>`;
@@ -594,7 +599,7 @@ function mHTML(c,m){
  if(m.t==='in')return`<div class="b in" ${id}>${esc(m.text)}${T()}</div>`;
  if(m.t==='out'){const fg=c&&c.real&&fwdGroup(c,m);return fg?`<div class="fwrow" ${id}><button class="fwd" type="button" data-fwd="${m.id}" aria-label="Переслать квартиру" title="Переслать квартиру"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M13 5.5V9C6.5 9.6 3.6 13.6 3 19c2.3-3.2 5.4-4.7 10-4.8v3.6c0 .5.6.8 1 .4l6.8-6.3c.3-.3.3-.7 0-1l-6.8-6.3c-.4-.3-1-.1-1 .4z"/></svg></button><div class="b out">${esc(m.text)}${T(m.st)}</div></div>`:`<div class="b out" ${id}>${esc(m.text)}${T(m.st)}</div>`}
  if(m.t==='note'){const rq=m.text.startsWith('Подбор: '),ic=m.text.startsWith('Инкогнито: ');return`<div class="note" ${id}><div class="lb">${ic?'Инкогнито-поиск, Марта не запомнит':rq?'Требования для поиска':'Комментарий для Марты'}</div>${esc(ic?m.text.slice(11):rq?m.text.slice(8):m.text)}</div>`}
- if(m.t==='img')return`<div class="b out pimg" ${id}><img src="${m.src}" alt="Фото"><span class="t">${m.time} <span>${m.st===2?ICON.dbl:ICON.one}</span></span></div>`;
+ if(m.t==='img')return`<div class="b out pimg" ${id}><img src="${m.src}" alt="Фото"><span class="t">${m.time} <span>${ICON.one}</span></span></div>`;
  if(m.t==='photo'){const l=byId(m.lid);return`<div class="b out photo" ${id}><div class="ph">${room(l.seed)}</div><div class="cap"><b>${RT(l.rooms)}, ${l.area} м², ${rub(l.price)}</b><br>${esc(l.zk?'ЖК '+l.zk:'ул. '+l.street)}, ${l.metroMin} мин до м. ${l.metro}<div class="via">Отправлено из Марты в Telegram ${T(m.st)}</div></div></div>`}
  let body='',kb=m.kb||[],cols=2;
  if(m.t==='marta')body=m.html;
@@ -1218,7 +1223,7 @@ const KT={photo:'📷 Фото',video:'🎬 Видео',voice:'🎤 Голосо
 const rdOf=c=>{let t=0;for(const m of c.msgs)if(m.t==='in'&&(m.ts||m.at||0)>t)t=m.ts||m.at||0;return t};
 const txtOf=x=>x.k==='text'||!x.k?x.text:(KT[x.k]||'')+(x.text?' '+x.text:'');
 const isPh=x=>x.u&&(x.k==='photo'||!x.k),medOf=x=>x.u&&!isPh(x)?{med:x.k,src:API+x.u,du:x.du||0,big:(x.fs||0)>20*1048576}:{};
-const rmsg=x=>msg({ts:x.d,t:x.o?'out':'in',text:x.u?(x.text||''):txtOf(x),time:HM(x.d),st:x.o?2:0,sid:x.id,key:x.key,lid:x.lid,...(isPh(x)?{img:API+x.u,g:x.g||null}:medOf(x))});
+const rmsg=x=>msg({ts:x.d,t:x.o?'out':'in',text:x.u?(x.text||''):txtOf(x),time:HM(x.d),st:x.o?2:0,e:x.e||0,k:x.k||'text',sid:x.id,key:x.key,lid:x.lid,...(isPh(x)?{img:API+x.u,g:x.g||null}:medOf(x))});
 function toMsgs(list){const out=[];let ld='';for(const x of list){const dd=DAYF(x.d);if(dd!==ld){out.push(msg({t:'date',text:dd}));ld=dd}out.push(rmsg(x))}return out}
 function martaHello(conn){const nm=(SES&&SES.user.name||'').split(' ')[0];const c=C.marta;
  c.msgs=[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:now(),html:conn?`Здравствуйте${nm?', '+esc(nm):''}! Здесь ваши чаты с клиентами из Telegram. Отвечать можно прямо отсюда — клиент получит сообщение от вас.<br><br>Старые сообщения Telegram ботам не отдаёт, поэтому переписка появляется с момента подключения.`:`Здравствуйте${nm?', '+esc(nm):''}! Чтобы здесь появились ваши чаты с клиентами, подключите меня в Telegram:<br>• <b>Настройки → Telegram для бизнеса → Чат-боты</b><br>• введите <b>${esc(SES&&SES.user.bot||BOT)}</b>, включите «Отвечать на сообщения»<br><br>Для этого нужен Telegram Premium. Переписка появится с момента подключения.`})];
@@ -1239,8 +1244,8 @@ function applyChats(list){const GK=Object.keys(GR);
    const last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.pv=pvOf(last);c.time=DAYF(s.last)==='Сегодня'?last.time:DAYF(s.last)}}
   else{c.name=s.name;if(s.msgs){const have=new Map(c.msgs.filter(m=>m.sid!=null).map(m=>[m.sid,m]));
    for(const x of s.msgs){const m=have.get(x.id);
-    if(m){const t=x.u?(x.text||''):txtOf(x);if(m.text!==t||(isPh(x)&&!m.img)||(x.u&&!isPh(x)&&!m.med)){m.text=t;if(isPh(x)){m.img=API+x.u;m.g=x.g||null}else if(x.u)Object.assign(m,medOf(x));upd(id,m);c.pv=pvOf(c.msgs[c.msgs.length-1])}continue}
-    if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;mk.ts=x.d;c.sids.add(x.id);upd(id,mk);continue}}
+    if(m){const t=x.u?(x.text||''):txtOf(x);if((x.e||0)!==(m.e||0)){m.e=x.e||0;m.text=null}if(m.text!==t||(isPh(x)&&!m.img)||(x.u&&!isPh(x)&&!m.med)){m.text=t;if(isPh(x)){m.img=API+x.u;m.g=x.g||null}else if(x.u)Object.assign(m,medOf(x));upd(id,m);c.pv=pvOf(c.msgs[c.msgs.length-1])}continue}
+    if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;mk.k=x.k||mk.k;mk.ts=x.d;c.sids.add(x.id);upd(id,mk);continue}}
     c.sids.add(x.id);const nm=push(id,rmsg(x),{top:false});if(nm.g){const h=c.msgs.find(y=>y.img&&y.g===nm.g&&y.t===nm.t);if(h&&h!==nm)upd(id,h)}}
    const ids=new Set(s.msgs.map(x=>x.id)),min=s.msgs.length?s.msgs[0].id:Infinity;
    for(const m of [...c.msgs])if(m.sid!=null&&m.sid>=min&&!ids.has(m.sid))removeMsg(id,m)}}
@@ -1476,6 +1481,41 @@ function chatMenu(c){if(!c)return;closeSwipe();
  const end=()=>{if(lock!=='h'){lock=null;return}lock=null;const v=dx/Math.max(1,Date.now()-t0);pane.style.transition='';
   if(dx>innerWidth*.33||(v>.45&&dx>40)){pane.style.transform='';$('#back').click()}else pane.style.transform=''};
  pane.addEventListener('touchend',end);pane.addEventListener('touchcancel',end)})();
+/* ============ меню сообщения: изменить, копировать, удалить у себя / у обоих ============ */
+function msgGroup(c,m){if(!m.img||!m.g)return[m];const i0=c.msgs.indexOf(m),g=[];for(let i=i0;i>=0&&c.msgs[i].img&&c.msgs[i].g===m.g&&c.msgs[i].t===m.t;i--)g.unshift(c.msgs[i]);for(let i=i0+1;i<c.msgs.length&&c.msgs[i].img&&c.msgs[i].g===m.g&&c.msgs[i].t===m.t;i++)g.push(c.msgs[i]);return g}
+const kOf=m=>m.k||(m.img?'photo':m.med==='video'?'video':m.med?m.med:'text');
+const canEditMsg=(c,m)=>m.t==='out'&&(c.real?(m.sid!=null&&['text','photo','video'].includes(kOf(m))):!m.med&&!m.img);
+function msgMenu(c,m){if(!c||!m||!(m.t==='in'||m.t==='out'))return;if(c.real&&m.sid==null)return;
+ const grp=msgGroup(c,m),cap=grp.find(x=>x.text)||grp[0],txt=grp.map(x=>x.text).filter(Boolean).join('\n'),many=grp.length>1;
+ const ed=canEditMsg(c,cap);
+ sheet(`<div class="sg"><div class="h"><b>${m.t==='out'?'Ваше сообщение':'Сообщение клиента'}</b>${esc(short1(txt||(m.img?'Фото':m.med?(KT[m.med]||'Медиа'):''),80))}</div>${ed?`<button class="it" data-r="edit">${m.img||m.med?'Изменить подпись':'Изменить'}</button>`:''}${txt?'<button class="it" data-r="copy">Копировать текст</button>':''}<button class="it red" data-r="me">Удалить у себя</button><button class="it red" data-r="all">Удалить у обоих</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{
+  closeLayer();if(!r||r==='x')return;
+  if(r==='copy'){navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast('Текст скопирован'),()=>toast('Не удалось скопировать'));return}
+  if(r==='edit'){msgEdit(c,cap);return}
+  if(r==='me'){msgDel(c,grp,false);return}
+  if(r==='all')setTimeout(()=>sheet(`<div class="sg"><div class="h"><b>Удалить у обоих?</b>${many?'Сообщения исчезнут':'Сообщение исчезнет'} и у вас, и у клиента в Telegram</div><button class="it red" data-r="y">Удалить у обоих</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r2=>{closeLayer();if(r2==='y')msgDel(c,grp,true)}),60)})}
+const short1=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1)+'…':t};
+function msgEdit(c,m){
+ sheet(`<div class="sg medit"><div class="h"><b>${m.img||m.med?'Подпись':'Изменить сообщение'}</b>${c.real?'Клиент увидит пометку «изменено»':''}</div><textarea id="medT" rows="4" maxlength="${m.img||m.med?1024:4096}">${esc(m.text||'')}</textarea><button class="it bold" data-r="save">Сохранить</button></div><div class="sg"><button class="it" data-r="x">Отмена</button></div>`,async r=>{
+  if(r!=='save'){closeLayer();return}const t=$('#medT').value.trim();if(!t&&!(m.img||m.med)){toast('Пустое сообщение');return}
+  if(t===(m.text||'').trim()){closeLayer();return}
+  const bt=$('#layer [data-r="save"]');bt.disabled=true;bt.textContent='Сохраняю…';
+  try{if(c.real)await api('/api/chats/'+c.tid+'/msg',{body:{act:'edit',id:m.sid,text:t}});m.text=t;m.e=1;closeLayer();upd(c.id,m);toast('Сообщение изменено');const l=c.msgs[c.msgs.length-1];if(l===m){c.pv=pvOf(m);renderList()}}
+  catch(er){bt.disabled=false;bt.textContent='Сохранить';toast(er.message||'Не получилось')}});
+ const ta=$('#medT');if(ta){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}}
+async function msgDel(c,grp,all){
+ try{if(c.real){const j=await api('/api/chats/'+c.tid+'/msg',{body:{act:'del',ids:grp.map(x=>x.sid),all}});for(const x of grp)c.sids&&c.sids.delete(x.sid)}
+  for(const x of grp)await removeMsg(c.id,x);const l=[...c.msgs].reverse().find(x=>x.t!=='date');c.pv=l?pvOf(l):'';renderList();toast(all?'Удалено у обоих':'Удалено у вас')}
+ catch(er){toast(er.message||'Не получилось удалить')}}
+(()=>{const pane=$('#pane');let tm=null,sx=0,sy=0,fired=0;
+ const target=e=>{if(e.target.closest('button,a,audio,video,input,textarea,.vbar,[data-vp],.kbb'))return null;const el=e.target.closest('.msgs [data-m]');if(!el)return null;const c=C[openId];if(!c||c.marta)return null;const m=c.msgs.find(x=>String(x.id)===el.dataset.m);return m&&(m.t==='in'||m.t==='out')?[c,m,el]:null};
+ const stop=()=>{clearTimeout(tm);tm=null;document.querySelectorAll('.b.mpress').forEach(x=>x.classList.remove('mpress'))};
+ pane.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;const t=target(e);if(!t)return;sx=e.clientX;sy=e.clientY;stop();
+  tm=setTimeout(()=>{tm=null;fired=Date.now();navigator.vibrate&&navigator.vibrate(8);const b=t[2].classList.contains('b')?t[2]:t[2].querySelector('.b');b&&b.classList.add('mpress');setTimeout(()=>b&&b.classList.remove('mpress'),250);msgMenu(t[0],t[1])},480)});
+ pane.addEventListener('pointermove',e=>{if(tm&&Math.hypot(e.clientX-sx,e.clientY-sy)>8)stop()});
+ ['pointerup','pointercancel','scroll'].forEach(k=>pane.addEventListener(k,()=>{if(tm)stop()},true));
+ pane.addEventListener('contextmenu',e=>{const t=target(e);if(!t)return;e.preventDefault();if(Date.now()-fired<1000)return;msgMenu(t[0],t[1])});
+ pane.addEventListener('click',e=>{if(Date.now()-fired<600){e.stopPropagation();e.preventDefault()}},true)})();
 let bt;function banner(c,text,plain){const el=document.createElement('button');el.className='banner';el.innerHTML=`${plain?av(c,38):logo(38)}<div><div class="bt1">${plain?esc(c.name):'Марта: '+esc(c.name)}</div><div class="bt2">${esc(text)}</div></div>`;document.querySelectorAll('.banner').forEach(b=>b.remove());document.body.appendChild(el);el.onclick=()=>{el.remove();openChat(c.id)};clearTimeout(bt);bt=setTimeout(()=>el.remove(),4200)}
 let tt;function toast(t){document.querySelectorAll('.toast').forEach(b=>b.remove());const el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);clearTimeout(tt);tt=setTimeout(()=>el.remove(),2600)}
 

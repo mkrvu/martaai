@@ -155,6 +155,7 @@ function chatOf(uid, chat, connId) {
   return c;
 }
 function storeMsg(c, m, out, key) {
+  if (c.hid && c.hid.includes(m.message_id)) return null;   // риелтор удалил у себя
   const [k, text] = kindOf(m);
   const old = c.msgs.find(x => x.id === m.message_id);
   if (old) { old.text = text; old.k = k; if (key) old.key = key; return old; }
@@ -178,7 +179,8 @@ function onUpdate(u) {
     const usr = bc.user || {};
     db.connections[bc.id] = Object.assign(db.connections[bc.id] || { msgs: 0 }, {
       id: bc.id, user_id: usr.id, username: usr.username || '', name: [usr.first_name, usr.last_name].filter(Boolean).join(' '),
-      is_enabled: !!bc.is_enabled, can_reply: !!(bc.rights ? bc.rights.can_reply : bc.can_reply), date: (bc.date || 0) * 1000, updated: Date.now(),
+      is_enabled: !!bc.is_enabled, can_reply: !!(bc.rights ? bc.rights.can_reply : bc.can_reply),
+      can_del_own: !!(bc.rights && bc.rights.can_delete_sent_messages), can_del_all: !!(bc.rights && bc.rights.can_delete_all_messages), date: (bc.date || 0) * 1000, updated: Date.now(),
     });
     return save();
   }
@@ -190,6 +192,7 @@ function onUpdate(u) {
     if (bm.chat && bm.chat.type === 'private') {
       const out = !!(bm.from && bm.from.id === c.user_id);
       const ch = chatOf(c.user_id, bm.chat, c.id), x = storeMsg(ch, bm, out);
+      if (x && u.edited_business_message) x.e = 1;
       bump(c.user_id);
       if (!out && !u.edited_business_message && x) {
         const t = x.k === 'text' ? x.text : (PUSH_KIND[x.k] || 'Сообщение') + (x.k !== 'contact' && x.text ? ': ' + x.text : '');
@@ -352,6 +355,46 @@ const server = http.createServer(async (req, res) => {
       });
       CSENT.delete(a.token); CSENT.set(a.token, { v, h: hs }); if (CSENT.size > 3000) CSENT.delete(CSENT.keys().next().value);
       return send(res, 200, { v, connected: !!conn, can_reply: !!(conn && conn.can_reply), chats }, req);
+    }
+    // правка и удаление сообщения: edit — только наши (текст или подпись к фото/видео); del — у себя или у обоих
+    const em = p.match(/^\/api\/chats\/(-?\d+)\/msg$/);
+    if (em && req.method === 'POST') {
+      const ch = (db.chats[a.user.id] || {})[em[1]];
+      if (!ch) return send(res, 404, { error: 'Чат не найден' }, req);
+      const b = await body(req), ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(Number).filter(Number.isFinite).slice(0, 100);
+      const ms = ids.map((i) => ch.msgs.find((x) => x.id === i)).filter(Boolean);
+      if (!ms.length) return send(res, 404, { error: 'Сообщение не найдено, обновите чат' }, req);
+      const conn = db.connections[ch.conn];
+      const tgErr = (e) => /not enough rights|BUSINESS_PEER|can't be deleted|CHAT_ADMIN|forbidden/i.test(e.message)
+        ? 'У бота нет права. Telegram → Настройки → Telegram для бизнеса → Чат-боты → разрешите боту ' + (b.act === 'edit' ? 'управлять сообщениями' : 'удалять сообщения')
+        : /can't be edited|MESSAGE_EDIT_TIME/i.test(e.message) ? 'Telegram больше не даёт изменить это сообщение (прошло больше 48 часов)'
+        : /not modified/i.test(e.message) ? 'Текст не изменился' : 'Telegram не принял: ' + e.message;
+      if (b.act === 'edit') {
+        const x = ms[0], text = String(b.text || '').trim().slice(0, x.k === 'text' ? 4096 : 1024);
+        if (!x.o) return send(res, 400, { error: 'Сообщения клиента изменить нельзя' }, req);
+        if (!['text', 'photo', 'video'].includes(x.k)) return send(res, 400, { error: 'Это сообщение изменить нельзя' }, req);
+        if (!text && x.k === 'text') return send(res, 400, { error: 'Пустое сообщение' }, req);
+        if (!conn || !conn.is_enabled) return send(res, 400, { error: 'Бот отключён от вашего Telegram' }, req);
+        try {
+          const m = await tg(x.k === 'text' ? 'editMessageText' : 'editMessageCaption', { business_connection_id: ch.conn, chat_id: ch.id, message_id: x.id, ...(x.k === 'text' ? { text } : { caption: text }) });
+          if (m && m.message_id) storeMsg(ch, m, true); else x.text = text;
+        } catch (e) { return send(res, 400, { error: tgErr(e) }, req); }
+        x.e = 1; bump(a.user.id); save();
+        return send(res, 200, { msg: x }, req);
+      }
+      if (b.act === 'del') {
+        const got = new Set(ms.map((x) => x.id));
+        if (b.all) {
+          if (!conn || !conn.is_enabled) return send(res, 400, { error: 'Бот отключён от вашего Telegram' }, req);
+          try { await tg('deleteBusinessMessages', { business_connection_id: ch.conn, message_ids: [...got] }); }
+          catch (e) { return send(res, 400, { error: tgErr(e) }, req); }
+        } else {
+          ch.hid = [...(ch.hid || []), ...got].slice(-1000);   // у себя: и при повторном приходе (правка) не вернётся
+        }
+        ch.msgs = ch.msgs.filter((x) => !got.has(x.id)); bump(a.user.id); save();
+        return send(res, 200, { ok: true, ids: [...got] }, req);
+      }
+      return send(res, 400, { error: 'Неизвестное действие' }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
     if (cm && req.method === 'POST') {
