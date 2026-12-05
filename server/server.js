@@ -348,7 +348,15 @@ const server = http.createServer(async (req, res) => {
     if (cm && req.method === 'POST') {
       const ch = (db.chats[a.user.id] || {})[cm[1]];
       if (!ch) return send(res, 404, { error: 'Чат не найден' }, req);
-      if (cm[2] === 'read') { if (ch.unread) { ch.unread = 0; bump(a.user.id); save(); } return send(res, 200, { ok: true }, req); }
+      if (cm[2] === 'read') {
+        if (ch.unread) {
+          ch.unread = 0; bump(a.user.id); save();
+          // риелтор открыл чат в Марте: отмечаем сообщения клиента прочитанными и в Telegram (клиент увидит две галочки)
+          const li = [...ch.msgs].reverse().find((x) => !x.o);
+          if (li && ch.conn) tg('readBusinessMessage', { business_connection_id: ch.conn, chat_id: ch.id, message_id: li.id }).catch((e) => console.error('прочитано в Telegram:', e.message));
+        }
+        return send(res, 200, { ok: true }, req);
+      }
       const b = await body(req), text = String(b.text || '').trim().slice(0, 4096), key = String(b.key || '').slice(0, 40);
       if (!text) return send(res, 400, { error: 'Пустое сообщение' }, req);
       const conn = db.connections[ch.conn];

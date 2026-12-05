@@ -426,7 +426,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!(db.chats[a.user.id] || {})[cn[1]]) return send(res, 404, { error: 'Чат не найден' }, req), true;
         const b = await body(req), cl = clientOf(a.user.id, cn[1]);
         if (cn[2] === 'note') { const t = short(b.text, 1000); if (!t) return send(res, 400, { error: 'Пустой комментарий' }, req), true; note(cl, 'note', t); cl.req = short((cl.req ? cl.req.replace(/[.\s]+$/, '') + '. ' : '') + t, 2000); }
-        else cl.watch = !!b.on;
+        else if (cl.watch !== !!b.on) {
+          cl.watch = !!b.on;
+          note(cl, 'w', cl.watch ? 'Включила Слежку. Буду добавлять в подборку подходящие новые квартиры' : 'Выключила Слежку. Новые квартиры больше не добавляю, требования клиента сохранила');
+        }
         bump && bump(a.user.id); save();
         return send(res, 200, { client: cl }, req), true;
       }

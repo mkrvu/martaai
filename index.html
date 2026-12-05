@@ -112,6 +112,7 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .qc button{font-size:13.5px;background:#2c2c2e;border-radius:14px;padding:6px 11px;min-height:32px}
 .qc button:hover{background:#3a3a3c}.qc button{-webkit-tap-highlight-color:transparent}.qc button:focus:not(:focus-visible){outline:none}.qc button.qon{background:#7c5cf0;color:#fff}.qc button.qon:hover{background:#8a6cf5}.qc button{transition:background .15s}
 .prev{min-height:30px}.err{color:#ff8a80;font-size:13.5px}
+.on.wt{background:#a98bff;cursor:pointer}
 .wb{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:-2px;flex:none;border-radius:50%;cursor:pointer}
 .wb::before{content:"";width:9px;height:9px;border-radius:50%;background:#a98bff;box-shadow:0 0 0 0 rgba(169,139,255,.7);animation:mpulse 1.8s ease-in-out infinite}
 .wb:hover{background:rgba(124,92,240,.25)}
@@ -389,7 +390,7 @@ const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&
 let rnd=(s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296})(42);
 const pick=a=>a[Math.floor(rnd()*a.length)];
 const GR={red:['#ff885e','#ff516a'],orange:['#ffcd6a','#ffa85c'],violet:['#82b1ff','#665fff'],green:['#a0de7e','#54cb68'],cyan:['#53edd6','#28c9b7'],blue:['#72d5fd','#2a9ef1'],pink:['#e0a2f3','#d669ed']};
-const av=(c,s=54)=>c.marta?logo(s):`<div class="av" style="width:${s}px;height:${s}px;font-size:${s*.38}px;background:${c.photo?`url('${c.photo}') center/cover`:`linear-gradient(180deg,${GR[c.c][0]},${GR[c.c][1]})`}">${c.photo?'':esc(c.ini)}${c.online&&s>40?'<span class="on"></span>':''}</div>`;
+const av=(c,s=54)=>c.marta?logo(s):`<div class="av" style="width:${s}px;height:${s}px;font-size:${s*.38}px;background:${c.photo?`url('${c.photo}') center/cover`:`linear-gradient(180deg,${GR[c.c][0]},${GR[c.c][1]})`}">${c.photo?'':esc(c.ini)}${c.watch&&s>40?`<span class="on wt" data-w="${c.id}" title="Слежка включена" aria-label="Слежка включена"></span>`:c.online&&s>40?'<span class="on"></span>':''}</div>`;
 const BLOB=(()=>{const P=[];for(let i=0;i<8;i++){const b=i*45-90;for(const[d,r]of[[-22.5,40],[-12.5,46.8],[0,48.8],[12.5,46.8]]){const a=(b+d)*Math.PI/180;P.push([50+r*Math.cos(a),50+r*Math.sin(a)])}}const n=P.length,f=v=>v.toFixed(2);let d='M'+f(P[0][0])+','+f(P[0][1]);for(let i=0;i<n;i++){const p0=P[(i-1+n)%n],p1=P[i],p2=P[(i+1)%n],p3=P[(i+2)%n];d+=`C${f(p1[0]+(p2[0]-p0[0])/6)},${f(p1[1]+(p2[1]-p0[1])/6)} ${f(p2[0]-(p3[0]-p1[0])/6)},${f(p2[1]-(p3[1]-p1[1])/6)} ${f(p2[0])},${f(p2[1])}`}return d+'Z'})();
 // Марта в списке чатов и в шапке её чата: логотип на 30% меньше, место под аватар то же
 const avM=(c,s)=>c.marta?`<span class="mlw" style="width:${s}px;height:${s}px;display:flex;align-items:center;justify-content:center;flex:none">${logo(Math.round(s*.7))}</span>`:av(c,s);
@@ -501,7 +502,7 @@ let balance=4230,openId=null,seq=1,mode=false,filter='';
 const C={},order=[];
 function addChat(c,top){c.msgs=c.msgs||[];c.unread=c.unread||0;c.mUnread=c.mUnread||0;C[c.id]=c;top?order.splice(1,0,c.id):order.push(c.id)}
 const P=(o)=>Object.assign({rooms:[1],budget:40000,pets:null,kids:0,people:1,districts:[],districtFlex:true,metroMax:0,parking:false,notFirst:false,complex:null,cheaper:false},o);
-const msg=o=>Object.assign({id:seq++,time:o.time||now()},o);
+const msg=o=>Object.assign({id:seq++,time:o.time||now(),at:Date.now()},o);
 addChat({id:'marta',marta:true,name:'Марта',pv:'Спросите о любом клиенте',time:'',msgs:[msg({t:'date',text:'Сегодня'}),msg({t:'marta',open:true,time:'09:00',html:`Доброе утро, Айгуль! Сводка на сегодня:<br>• <b>2 новых объекта</b> подошли Анне Морозовой<br>• новый клиент <b>Максим Лебедев</b> ещё без подборки`})]});
 const anna=P({rooms:[1],budget:40000,pets:'cat',metroMax:10,districts:['Ново-Савиновский']});
 const mA=match(anna,LA),mB=match(anna,LB);
@@ -525,9 +526,9 @@ function renderList(){tabBadge();
   const mc=mCount(c),bd=(mc?`<span class="badge bm" title="Квартиры без решения">${mc}</span>`:'')+(c.unread?`<span class="badge">${c.unread}</span>`:'');
   const right=c.busy?'<span class="ring"></span>':bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
-  const tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.dbl}</span>`:'';
+  const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${lm&&lm.t==='out'&&rdOf(c)<=(lm.ts||lm.at||0)?ICON.one:ICON.dbl}</span>`:'';
   const sw=c.marta||c.real?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
-  return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${avM(c,49)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.watch?`<span class="wb" data-w="${id}" title="Слежка включена" aria-label="Слежка включена"></span>`:''}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
+  return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${avM(c,49)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}}
 }
 $('#rows').addEventListener('click',e=>{if(supClick){supClick=false;return}const sb=e.target.closest('[data-sw]');if(sb){const c=C[sb.dataset.c];closeSwipe();sb.dataset.sw==='del'?askDelete(c):togglePause(c);return}
@@ -557,7 +558,7 @@ function openChat(id){
 }
 const ph=c=>c.marta?'Спросите Марту о клиенте…':mode?'Комментарий для Марты…':'Сообщение '+dat(first(c));
 function mHTML(c,m){
- const T=(st)=>`<span class="t">${m.time}${st?` <span>${st===2?ICON.dbl:ICON.one}</span>`:''}</span>`;
+ const T=(st0)=>{const st=st0&&c&&c.real&&m.t==='out'?(rdOf(c)>(m.ts||m.at||0)?2:1):st0;return`<span class="t">${m.time}${st?` <span>${st===2?ICON.dbl:ICON.one}</span>`:''}</span>`};
  const id=`data-m="${m.id}"`;
  if(m.t==='date')return`<div class="datechip" ${id}>${esc(m.text)}</div>`;
  if(m.t==='sys')return`<div class="sys" ${id}>${esc(m.text)}</div>`;
@@ -928,6 +929,7 @@ function realWatch(c,run,prev){c.busy=true;
 // комментарии Марте и запросы подбора с сервера — заметками в переписке, по времени
 function realNotes(c){const ns=(c.client&&c.client.notes)||[];let add=0;
  for(const n of ns){const key='n'+n.at,txt=(n.k==='req'?'Подбор: ':'')+n.text;if(c.msgs.some(m=>m.nk===key))continue;
+  if(n.k==='w'){const m=msg({t:'marta',html:esc(n.text),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   if(n.k==='off'){const m=msg({t:'marta',html:esc(n.text),kb:[{t:'Включить Слежку',a:'wOn',pr:1}],done:!!c.watch||n!==ns.filter(x=>x.k==='off').pop(),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   const loc=c.msgs.find(m=>m.t==='note'&&!m.nk&&m.text===txt);if(loc){loc.nk=key;continue}
   const m=msg({t:'note',text:txt,time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++}
@@ -941,7 +943,7 @@ async function realNote(c,text){const m=push(c.id,msg({t:'note',text,ts:Date.now
  if(c.busy){push(c.id,msg({t:'marta',html:'Записала. Учту в следующем подборе.'}));return}
  push(c.id,msg({t:'marta',html:'Учла комментарий. Пересчитываю подборку.'}));await sleep(400);realSearch(c,c.reqText,false,true)}
 async function realWatchSet(c,on){try{const j=await api('/api/chats/'+c.tid+'/watch',{body:{on}});c.client=j.client;c.watch=!!j.client.watch;
- push(c.id,msg({t:'sys',text:c.watch?'Слежка включена: Марта добавит в подборку подходящие новые квартиры':'Слежка выключена: новые квартиры не добавляются, требования сохранены'}),{top:false});refreshHead();renderList();if(openId===c.id){const hm=$('#hm');if(hm){hm.querySelector('.wd')?.remove();if(c.watch)hm.insertAdjacentHTML('beforeend','<span class="wd"></span>')}}}catch(er){toast(mErrText(er))}}
+ for(const m of c.msgs)if(m.kb&&m.nk&&!m.done&&c.watch){m.done=true;upd(c.id,m)}realNotes(c);refreshHead();renderList();if(openId===c.id){const hm=$('#hm');if(hm){hm.querySelector('.wd')?.remove();if(c.watch)hm.insertAdjacentHTML('beforeend','<span class="wd"></span>')}}}catch(er){toast(mErrText(er))}}
 async function realInit(c){if(c.pickInit)return;c.pickInit=true;
  try{const j=await api('/api/chats/'+c.tid+'/pick');setPick(c,j);
   if(j.running&&!c.busy)realWatch(c,j.running,j.last?Math.max(j.last.at||0,j.last.errAt||0):0)}catch(e){c.pickInit=false}}
@@ -1122,6 +1124,7 @@ let REAL=false,RV=null,rT=null;
 const DAYF=t=>{const d=new Date(t),k=Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/DAY);return k===0?'Сегодня':k===1?'Вчера':d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})};
 const HM=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const KT={photo:'📷 Фото',video:'🎬 Видео',voice:'🎤 Голосовое сообщение',circle:'⏺ Видеосообщение',audio:'🎵 Аудио',sticker:'Стикер',file:'📎 Файл',geo:'📍 Геопозиция',contact:'👤 Контакт'};
+const rdOf=c=>{let t=0;for(const m of c.msgs)if(m.t==='in'&&(m.ts||m.at||0)>t)t=m.ts||m.at||0;return t};
 const txtOf=x=>x.k==='text'||!x.k?x.text:(KT[x.k]||'')+(x.text?' '+x.text:'');
 const isPh=x=>x.u&&(x.k==='photo'||!x.k),medOf=x=>x.u&&!isPh(x)?{med:x.k,src:API+x.u,du:x.du||0,big:(x.fs||0)>20*1048576}:{};
 const rmsg=x=>msg({ts:x.d,t:x.o?'out':'in',text:x.u?(x.text||''):txtOf(x),time:HM(x.d),st:x.o?2:0,sid:x.id,key:x.key,lid:x.lid,...(isPh(x)?{img:API+x.u,g:x.g||null}:medOf(x))});
@@ -1145,10 +1148,11 @@ function applyChats(list){const GK=Object.keys(GR);
   else{c.name=s.name;const have=new Map(c.msgs.filter(m=>m.sid!=null).map(m=>[m.sid,m]));
    for(const x of s.msgs){const m=have.get(x.id);
     if(m){const t=x.u?(x.text||''):txtOf(x);if(m.text!==t||(isPh(x)&&!m.img)||(x.u&&!isPh(x)&&!m.med)){m.text=t;if(isPh(x)){m.img=API+x.u;m.g=x.g||null}else if(x.u)Object.assign(m,medOf(x));upd(id,m);c.pv=pvOf(c.msgs[c.msgs.length-1])}continue}
-    if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;c.sids.add(x.id);upd(id,mk);continue}}
+    if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;mk.ts=x.d;c.sids.add(x.id);upd(id,mk);continue}}
     c.sids.add(x.id);const nm=push(id,rmsg(x),{top:false});if(nm.g){const h=c.msgs.find(y=>y.img&&y.g===nm.g&&y.t===nm.t);if(h&&h!==nm)upd(id,h)}}
    const ids=new Set(s.msgs.map(x=>x.id)),min=s.msgs.length?s.msgs[0].id:Infinity;
    for(const m of [...c.msgs])if(m.sid!=null&&m.sid>=min&&!ids.has(m.sid))removeMsg(id,m)}
+  {const rd=rdOf(c);if(rd!==c.rd0){const o0=c.rd0||0;c.rd0=rd;if(o0)for(const m of c.msgs)if(m.t==='out'&&(m.ts||m.at||0)<rd&&(m.ts||m.at||0)>=o0)upd(id,m)}}
   c.pk=s.pk||null;c.watch=!!(s.pk&&s.pk.w);if(c.pickInit&&s.pk&&s.pk.v!==c.pkv&&!c.busy)realRefresh(c);
   c.last=s.last;c.unread=id===openId?0:s.unread;if(id===openId&&s.unread)api('/api/chats/'+s.id+'/read',{body:{}}).catch(()=>{})}
  const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);renderList()}
