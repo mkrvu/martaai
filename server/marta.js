@@ -175,10 +175,13 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
 
   // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются вместе с решениями по ним
-  function mergePick(uid, chat, out, text, base, watch) {
+  // reset: «сделать подборку заново» — квартиры без решения убираем, история (отправленные и отклонённые) остаётся
+  function mergePick(uid, chat, out, text, base, watch, reset) {
     const u = db.picks[uid] = db.picks[uid] || {}, old = u[chat], now = Date.now();
     if (!out.ok) { if (watch) return 0; u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; return 0; }
-    const prev = old && old.res && old.res.ok ? old.res.items : [], by = new Map(prev.map((x) => [x.id, x]));
+    let prev = old && old.res && old.res.ok ? old.res.items : [];
+    if (reset && old) { const dec = old.dec || {}, sent = old.sent || []; prev = prev.filter((x) => dec[x.id] || sent.includes(x.id)); }
+    const by = new Map(prev.map((x) => [x.id, x]));
     const fresh = out.items.filter((x) => !by.has(x.id));
     mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
     for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
@@ -430,7 +433,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
           const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
           runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => {
-            mergePick(a.user.id, chat, out, text, base); bump && bump(a.user.id); save();
+            mergePick(a.user.id, chat, out, text, base, false, !!b.reset); bump && bump(a.user.id); save();
             if (out.ok && notify) { const n = out.items.length, ch = db.chats[a.user.id][chat], w = n % 10 === 1 && n % 100 !== 11 ? 'квартира' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'квартиры' : 'квартир';
               notify(a.user.id, 'marta', { title: 'Марта' + (ch && ch.name ? ': ' + ch.name : ''), body: 'Подборка готова: ' + n + ' ' + w, chat: String(chat), tag: 'p' + chat }); }
           })

@@ -26,7 +26,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* list */
 .list{width:380px;flex:none;display:flex;flex-direction:column;overflow:hidden;border-right:.5px solid var(--sep);background:#000;position:relative}
 .lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:8px}
-.tokr{pointer-events:auto;width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}.tokr svg{display:block}
+.lring{flex:none;margin-top:4px}
+.tokr{pointer-events:auto;width:24px;height:24px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}.tokr svg{display:block}
 .tokr[hidden]{display:none}.rbtns{display:flex;gap:8px}.round.rf{background:#2c2c2e}
 .pill{background:#1c1c1e;border-radius:20px;padding:9px 15px;font-size:16px;font-weight:500;min-height:40px}
 .pill.demo{background:linear-gradient(135deg,#7c5cf0,#5b6cf2);display:flex;align-items:center;gap:6px}
@@ -535,14 +536,14 @@ booted=true;
 for(const id in C){const c=C[id],last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.time=last.time;c.pv=pvOf(last)}}
 
 function pvOf(m){if(m.t==='img')return'<i>Вы: </i>📷 Фото';if(m.med)return(m.t==='out'?'<i>Вы: </i>':'')+esc(KT[m.med]||'')+(m.text?' '+esc(m.text):'');if(m.img)return(m.t==='out'?'<i>Вы: </i>':'')+'📷 '+esc(m.text||'Фото');if(m.t==='in')return esc(m.text);if(m.t==='out')return'<i>Вы: </i>'+esc(m.text);if(m.t==='photo')return'<i>Вы: </i>🏠 '+esc(byId(m.lid).title);if(m.t==='note')return'<i>Вы → Марта: </i>'+esc(m.text.replace(/^Инкогнито: /,'инкогнито: '));
- const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?(m.errText?'подбор не получился':m.real?(m.doneText||'').toLowerCase():'нашла '+m.found+' квартир'):'подбираю квартиры…');if(m.t==='res'&&m.real)return M+(m.total?'подборка: '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'):'ничего не подошло');if(m.t==='res'&&m.sel)return M+(m.total?'добавила в подборку '+m.total+' '+plural(m.total,'квартиру','квартиры','квартир'):'новых квартир не нашлось');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
+ const M='<b>Марта: </b>';if(m.t==='lst')return M+(m.notify?'новая квартира, ':'')+byId(m.m.id).title+', '+m.m.pct+'%';if(m.t==='search')return M+(m.done?(m.errText?'подбор не получился':m.real?(m.incog?'разовый подбор готов':'подбор готов'):'нашла '+m.found+' квартир'):'подбираю квартиры…');if(m.t==='res'&&m.real)return M+(m.total?'подборка: '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'):'ничего не подошло');if(m.t==='res'&&m.sel)return M+(m.total?'добавила в подборку '+m.total+' '+plural(m.total,'квартиру','квартиры','квартир'):'новых квартир не нашлось');if(m.t==='res')return M+(m.title?m.title.toLowerCase()+': '+m.total:'подборка готова, '+m.total+' '+plural(m.total,'квартира','квартиры','квартир'));if(m.t==='marta')return M+m.html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');if(m.t==='sys')return esc(m.text);return''}
 
 /* ============ list ============ */
 function renderList(){tabBadge();
  const rows=$('#rows'),first=new Map([...rows.children].map(e=>[e.dataset.id,e.getBoundingClientRect().top]));
  rows.innerHTML=order.filter(id=>!filter||C[id].name.toLowerCase().includes(filter)).map(id=>{const c=C[id];
   const mc=mCount(c),bd=(mc?`<span class="badge bm" title="Квартиры без решения">${mc}</span>`:'')+(c.unread?`<span class="badge">${c.unread}</span>`:'');
-  const right=c.busy?'<span class="ring"></span>':bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
+  const right=c.busy?lring(c):bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
   const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${lm&&lm.t==='out'&&rdOf(c)<=(lm.ts||lm.at||0)?ICON.one:ICON.dbl}</span>`:'';
   const sw=c.marta||c.real?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
@@ -752,6 +753,7 @@ $('#pane').addEventListener('click',async e=>{
  if(a==='rej')rejectSheet(c,m.m.id,m.incog?m:null,()=>removeMsg(c.id,m));
  if(a==='all')m.incog?resultsPanel(c,m):resultsPanel(c);
  if(a==='wOn'){m.done=true;upd(c.id,m);realWatchSet(c,true);return}
+ if(a==='pAdd'||a==='pNew'){if(m.done)return;m.done=true;m.html+=`<br><br><b>${a==='pNew'?'Делаю подборку заново':'Добавляю новые к нынешним'}</b>`;upd(c.id,m);realSearch(c,m.pq,false,false,{asked:true,reset:a==='pNew'});return}
  if(a==='rall')realResults(m.incog?null:c,m.incog?m.res:c.lastMatch,m.incog?c:null);
  if(a==='start'){m.done=true;upd(c.id,m);startSearch(c,{title:'Ищу квартиры для '+gen(first(c)),cost:12})}
  if(a==='dismiss'){m.done=true;upd(c.id,m)}
@@ -918,29 +920,36 @@ async function realReq(c,incog){
 // подбор в чате: анимация, как в демо; сам подбор идёт на сервере — из чата можно выйти и вернуться
 const RSTAGES=[[0.04,'по цене и комнатам'],[0.12,'расположение и карта'],[0.62,'состав жильцов'],[0.62,'сама квартира']];
 // полоса прогресса: идёт к доле, которую сообщает сервер, и плавно подползает дальше, пока ждёт следующего шага
-function realAnim(c,m){let last=performance.now();m.disp=m.disp||0;m.goal=m.goal||0.02;
+const LRC=2*Math.PI*8;
+const lring=c=>{const f=Math.max(.02,Math.min(1,((c.busyM&&c.busyM.disp)||0)));return`<svg class="lring" width="20" height="20" viewBox="0 0 20 20" aria-label="Марта подбирает квартиры"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(124,92,240,.25)" stroke-width="2.6"/><circle id="lr${c.id}" cx="10" cy="10" r="8" fill="none" stroke="#7c5cf0" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${(f*LRC).toFixed(2)} ${LRC.toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`};
+function realAnim(c,m){let last=performance.now();m.disp=m.disp||0;m.goal=m.goal||0.02;c.busyM=m;
  const f=t=>{if(m.done)return;const dt=Math.min(.1,(t-last)/1000);last=t;
   const cap=Math.min(.97,m.goal+.09);if(m.disp<m.goal)m.disp+=(m.goal-m.disp)*Math.min(1,dt*2.2);else if(m.disp<cap)m.disp+=(cap-m.disp)*dt*.08;
   m.prog=m.disp*100;const N=m.N||0;m.scT=N?`Проверено ${Math.round(m.disp*N).toLocaleString('ru-RU')} из ${N.toLocaleString('ru-RU')} квартир`:'Подбираю квартиры…';
-  const sc=document.getElementById('sc'+m.id),sp=document.getElementById('sp'+m.id),sh=document.getElementById('sh'+m.id);if(sc)sc.textContent=m.scT;if(sp)sp.style.width=m.prog+'%';
+  const sc=document.getElementById('sc'+m.id),sp=document.getElementById('sp'+m.id),sh=document.getElementById('sh'+m.id),lr=document.getElementById('lr'+c.id);if(lr)lr.setAttribute('stroke-dasharray',(Math.max(.02,m.disp)*LRC).toFixed(2)+' '+LRC.toFixed(2));if(sc)sc.textContent=m.scT;if(sp)sp.style.width=m.prog+'%';
   while(m.shown.length<RSTAGES.length&&m.disp>=RSTAGES[m.shown.length][0]){const x=RSTAGES[m.shown.length][1];m.shown.push(x);if(sh){sh.insertAdjacentHTML('beforeend',`<span class="chip">✓ ${esc(x)}</span>`);if(openId===c.id)scrollDown()}}
   requestAnimationFrame(f)};requestAnimationFrame(f)}
 const rSt=(c,id)=>{if(!c)return null;if(c.q&&c.q.sending===id)return'sending';if(c.q&&c.q.items.includes(id))return'q';const d=(c.dec||{})[id];if(d)return d.s==='q'?((c.lsent||new Set()).has(id)?'sent':'q'):d.s;return(c.lsent||new Set()).has(id)?'sent':null};
 const newCnt=c=>{const m=c.lastMatch;if(!m)return 0;return m.items.filter(x=>(x.added||0)>(c.seen||0)&&!rSt(c,x.id)).length};
-function realDone(c,m,res,err){c.busy=false;m.done=true;m.prog=100;if(!err)m.shown=RSTAGES.map(x=>x[1]);
+function realDone(c,m,res,err){const lr=document.getElementById('lr'+c.id);if(lr&&!err){lr.style.transition='stroke-dasharray .35s ease';lr.setAttribute('stroke-dasharray',LRC.toFixed(2)+' '+LRC.toFixed(2))}
+ setTimeout(()=>{c.pv=pvOf(m);renderList()},err?0:450);
+ c.busy=false;c.busyM=null;m.done=true;m.prog=100;if(!err)m.shown=RSTAGES.map(x=>x[1]);
  if(err){m.doneTitle='Не получилось подобрать';m.errText=err;upd(c.id,m);if(c.id!==openId)banner(c,'подбор не получился');return}
  if(m.incog){m.found=res.items.length;m.doneText=res.items.length?'Нашла '+res.items.length+' '+plural(res.items.length,'квартиру','квартиры','квартир'):'Ничего не подошло больше чем на 50%';upd(c.id,m);
   if(res.items.length)setTimeout(()=>push(c.id,msg({t:'res',real:true,incog:true,res,title:'Разовая подборка',total:res.items.length}),{top:false}),400);return}
  const n=res.fresh!=null?res.fresh:res.items.length;m.found=n;
  m.doneText=n?'Добавила в подборку '+n+' '+plural(n,'квартиру','квартиры','квартир'):res.found?'Новых квартир нет — все подходящие уже в подборке':'Ничего не подошло больше чем на 50%';
  upd(c.id,m);hmBadge();if(c.id!==openId)banner(c,n?'добавила в подборку '+n+' '+plural(n,'квартиру','квартиры','квартир'):'новых квартир не нашлось')}
-async function realSearch(c,v,incog,quiet){
+async function realSearch(c,v,incog,quiet,o={}){
+ // в подборке уже есть квартиры без решения — Марта спрашивает: заново или добавить
+ if(!incog&&!quiet&&!o.asked&&c.lastMatch){const n=c.lastMatch.items.filter(x=>!rSt(c,x.id)).length;
+  if(n){push(c.id,msg({t:'marta',html:`В подборке клиента ${esc(first(c))} уже ${n} ${plural(n,'квартира','квартиры','квартир')} без ответа. Удалить их и сделать подборку заново или добавить новые квартиры к нынешним?`,kb:[{t:'Добавить к нынешним',a:'pAdd',pr:1},{t:'Сделать заново',a:'pNew'}],pq:v}),{top:false});return}}
  let N=0;try{N=(await api('/api/match/limits')).count}catch(e){}
  if(incog){c.busy=true;push(c.id,msg({t:'note',text:'Инкогнито: '+v,ts:Date.now()}),{top:false});const m=push(c.id,msg({t:'search',real:true,incog:true,title:'Разовый подбор',doneTitle:'Разовый подбор готов',shown:[],N}),{top:false});realAnim(c,m);
   const t0=Date.now(),tt=setInterval(()=>{m.goal=Math.max(m.goal,Math.min(.9,1-Math.exp(-(Date.now()-t0)/30000)))},500);
   try{const r=await matchRun(v);clearInterval(tt);realDone(c,m,{...r,at:Date.now(),text:v})}catch(er){clearInterval(tt);realDone(c,m,null,mErrText(er))}return}
  let prev=0;try{const j=await api('/api/chats/'+c.tid+'/pick');prev=j.last?Math.max(j.last.at||0,j.last.errAt||0):0}catch(e){}
- try{await api('/api/match',{body:{text:v,chat:c.tid,quiet:!!quiet}})}catch(er){toast(mErrText(er));return}
+ try{await api('/api/match',{body:{text:v,chat:c.tid,quiet:!!quiet,reset:!!o.reset}})}catch(er){toast(mErrText(er));return}
  if(!quiet)push(c.id,msg({t:'note',text:'Подбор: '+v,ts:Date.now()}),{top:false});c.watch=true;refreshHead();
  realWatch(c,{at:Date.now(),n:N,p:0},prev)}
 function setPick(c,j){const l=j.last;if(l&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);c.dec=l.dec||{};c.seen=l.seen||0;if(!c.reqText)c.reqText=l.text}
@@ -1395,8 +1404,8 @@ if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('messag
 let TOK=null;
 const fmtP=n=>Math.round(n||0).toLocaleString('ru-RU');   // токены платформы: 1 = 1000 токенов OpenAI
 function tokDraw(){const b=$('#tokR');if(!b)return;if(!SES||!TOK){b.hidden=true;return}b.hidden=false;
- const f=TOK.limit?Math.max(0,1-TOK.used/TOK.limit):1,C2=2*Math.PI*7,col=TOK.over?'#ff6b6b':'#a98bff';
- b.innerHTML=`<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(169,139,255,.28)" stroke-width="2.6"/><circle cx="9" cy="9" r="7" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="${f>=1?'butt':'round'}" stroke-dasharray="${(f*C2).toFixed(2)} ${C2.toFixed(2)}" transform="rotate(-90 9 9)" ${f>0?'':'opacity="0"'}/></svg>`;
+ const f=TOK.limit?Math.max(0,1-TOK.used/TOK.limit):1,C2=2*Math.PI*9,col=TOK.over?'#ff6b6b':'#a98bff',pc=Math.round(f*100);
+ b.innerHTML=`<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="rgba(169,139,255,.25)" stroke-width="2.2"/><circle cx="11" cy="11" r="9" fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="${f>=1?'butt':'round'}" stroke-dasharray="${(f*C2).toFixed(2)} ${C2.toFixed(2)}" transform="rotate(-90 11 11)" ${f>0?'':'opacity="0"'}/>${TOK.limit?`<text x="11" y="11.3" text-anchor="middle" dominant-baseline="central" font-size="${pc>=100?7.2:8.5}" font-weight="700" fill="${col}">${pc}</text>`:''}</svg>`;
  const t=TOK.limit?`Лимиты токенов: баланс ${fmtP(Math.max(0,TOK.limit-TOK.used))} из ${fmtP(TOK.limit)}`:'Лимиты токенов: без лимита';b.title=t;b.setAttribute('aria-label',t)}
 async function tokLoad(){if(!SES||API==null)return;try{TOK=await api('/api/tokens')}catch(e){}tokDraw()}
 document.addEventListener('click',e=>{if(!e.target.closest('#tokR')||!TOK)return;const L=TOK.limit,left=Math.max(0,L-TOK.used),pc=L?Math.min(100,Math.round(TOK.used/L*100)):0;
