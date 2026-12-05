@@ -37,6 +37,19 @@ if (process.env.BOT_TOKEN && !db.settings.botToken) { db.settings.botToken = pro
 if (process.env.ADMIN && !db.settings.admins) { db.settings.admins = process.env.ADMIN.split(',').map(norm).filter(Boolean); save(); }
 db.settings.admins = db.settings.admins || [];
 db.chats = db.chats || {}; db.cver = db.cver || {};
+// уведомления (Web Push): подписки устройств риелтора, у каждой свои тумблеры msgs (сообщения клиентов) и marta (Марта)
+const PUSH = require('./push');
+db.push = db.push || {};
+if (!db.settings.vapid) { db.settings.vapid = PUSH.makeVapid(); save(); }
+const PUSH_SUBJECT = process.env.PUSH_SUBJECT || 'https://github.com/mkrvu/martaai';
+function notify(uid, kind, data) {
+  const subs = db.push[uid]; if (!subs || !subs.length) return;
+  for (const s of subs.filter((x) => x[kind])) PUSH.sendPush(s.sub, data, db.settings.vapid, PUSH_SUBJECT).then((code) => {
+    if (code === 404 || code === 410) { db.push[uid] = (db.push[uid] || []).filter((x) => x !== s); save(); }
+    else if (code && code >= 400) console.error('push', code, new URL(s.sub.endpoint).host);
+  });
+}
+const PUSH_KIND = { photo: 'Фото', voice: 'Голосовое сообщение', circle: 'Видеосообщение', video: 'Видео', audio: 'Аудио', sticker: 'Стикер', file: 'Файл', geo: 'Геопозиция', contact: 'Контакт' };
 let MARTA = null; // ИИ-подбор и квартиры из CRM — см. marta.js (подключается ниже, когда объявлены tg/send/body)
 
 /* ---------- сессии ---------- */
@@ -175,8 +188,12 @@ function onUpdate(u) {
     c.lastMsg = Date.now();
     if (bm.chat && bm.chat.type === 'private') {
       const out = !!(bm.from && bm.from.id === c.user_id);
-      storeMsg(chatOf(c.user_id, bm.chat, c.id), bm, out);
+      const ch = chatOf(c.user_id, bm.chat, c.id), x = storeMsg(ch, bm, out);
       bump(c.user_id);
+      if (!out && !u.edited_business_message && x) {
+        const t = x.k === 'text' ? x.text : (PUSH_KIND[x.k] || 'Сообщение') + (x.k !== 'contact' && x.text ? ': ' + x.text : '');
+        notify(c.user_id, 'msgs', { title: ch.name || 'Клиент', body: String(t || '').slice(0, 180), chat: String(ch.id), tag: 'c' + ch.id });
+      }
     }
     return save();
   }
@@ -246,7 +263,7 @@ function body(req) {
 const pubUser = u => ({ id: u.id, login: u.username || 'id' + u.id, name: u.name, role: u.role, blocked: !!u.blocked, created: u.created, lastLogin: u.lastLogin });
 const meOf = u => { const c = connFor(u); return { ...pubUser(u), telegram: c ? { connected: true, can_reply: c.can_reply, since: c.date } : { connected: false }, bot: tgState.bot ? '@' + tgState.bot.username : null }; };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 function serveStatic(req, res) {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/') p = '/index.html';
@@ -301,6 +318,21 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/logout' && req.method === 'POST') { delete db.sessions[a.token]; save(); return send(res, 200, { ok: true }, req); }
     if (p === '/api/me') return send(res, 200, meOf(a.user), req);
+    // уведомления этого устройства: ключ для подписки, текущие тумблеры, включение и выключение
+    if (p === '/api/push' && req.method === 'GET') return send(res, 200, { key: db.settings.vapid.pub }, req);
+    if (p === '/api/push' && req.method === 'POST') {
+      const b = await body(req), sub = b.sub, list = db.push[a.user.id] = db.push[a.user.id] || [];
+      const ep = sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) ? sub.endpoint : (process.env.PUSH_ANY && sub && sub.endpoint) || null;
+      if (!ep) return send(res, 400, { error: 'Нет подписки устройства' }, req);
+      const i = list.findIndex((x) => x.sub.endpoint === ep);
+      if (b.state) return send(res, 200, i < 0 ? { msgs: false, marta: false } : { msgs: !!list[i].msgs, marta: !!list[i].marta }, req);
+      if (!sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return send(res, 400, { error: 'Нет ключей подписки' }, req);
+      const rec = { sub: { endpoint: ep, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, msgs: !!b.msgs, marta: !!b.marta, at: Date.now() };
+      if (i >= 0) list.splice(i, 1);
+      if (rec.msgs || rec.marta) { list.push(rec); if (list.length > 10) list.splice(0, list.length - 10); }
+      save();
+      return send(res, 200, { msgs: rec.msgs, marta: rec.marta }, req);
+    }
     if (MARTA && await MARTA.handle(req, res, p, a)) return;
 
     // ---- чаты риэлтора ----
@@ -371,5 +403,5 @@ const server = http.createServer(async (req, res) => {
     return send(res, 500, { error: 'Ошибка сервера' }, req);
   }
 });
-try { MARTA = require('./marta')({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump }); } catch (e) { console.error('Марта (подбор) не запустилась:', e.message); }
+try { MARTA = require('./marta')({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump, notify }); } catch (e) { console.error('Марта (подбор) не запустилась:', e.message); }
 server.listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); checkAI(); });

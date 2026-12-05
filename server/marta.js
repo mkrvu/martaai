@@ -14,7 +14,7 @@ const Q_RETRY = +process.env.MARTA_Q_RETRY || 15000;   // пауза перед 
 const WATCH_MIN = +process.env.MARTA_WATCH_MIN || 30;            // не чаще чем раз в столько минут Марта проверяет новые квартиры для клиентов на сопровождении
 const NOTES_MAX = 100;           // сколько комментариев Марте хранить на клиента
 
-module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump }) {
+module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, tg, send, body, storeMsg, bump, notify }) {
   const S = db.settings.marta = Object.assign({ crmUrl: DEF_CRM, crmToken: '', openaiKey: '', model: 'gpt-5.4-mini', priceIn: 0.75, priceOut: 4.5, usdRub: 80, prompts: {} }, db.settings.marta || {});
   if (!db.settings.photoSecret) { db.settings.photoSecret = crypto.randomBytes(24).toString('hex'); save(); }
   db.matchLog = db.matchLog || [];
@@ -389,7 +389,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
           const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
-          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => { mergePick(a.user.id, chat, out, text, base); bump && bump(a.user.id); save(); })
+          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => {
+            mergePick(a.user.id, chat, out, text, base); bump && bump(a.user.id); save();
+            if (out.ok && notify) { const n = out.items.length, ch = db.chats[a.user.id][chat], w = n % 10 === 1 && n % 100 !== 11 ? 'квартира' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'квартиры' : 'квартир';
+              notify(a.user.id, 'marta', { title: 'Марта' + (ch && ch.name ? ': ' + ch.name : ''), body: 'Подборка готова: ' + n + ' ' + w, chat: String(chat), tag: 'p' + chat }); }
+          })
             .finally(() => RUN.delete(key));
           return send(res, 202, { running: true }, req), true;
         }
