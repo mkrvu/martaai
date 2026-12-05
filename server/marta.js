@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const { webmToOgg } = require('./ogg');
+const { thumbAsync } = require('./thumb');
 const UALS = new AsyncLocalStorage();   // чей подбор сейчас идёт — чтобы считать расходы ИИ по сотрудникам
 
 const DEF_CRM = 'https://adresacrm.ru';
@@ -100,7 +101,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!o.ku, area: d.totalArea || null, kitchen: d.kitchenArea || null,
       floor: d.floor ?? null, floors: d.floors ?? null, district: d.district || '', repair: d.repair || '', amen: Array.isArray(d.amen) ? d.amen : [],
       about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
-      photos: (o.photos || []).slice(0, 30).map((f) => photoUrl(base, f)) };
+      photos: (o.photos || []).slice(0, 30).map((f) => photoUrl(base, f) + '&w=1') };
   }
 
   // ---------- фото: подписанная ссылка, без входа (её открывает и Telegram) ----------
@@ -118,13 +119,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     })().finally(() => PH_RUN.delete(f));
     PH_RUN.set(f, run); return run;
   }
+  // уменьшенная копия (до 1080 px, в 5–15 раз легче): t-<имя>; не JPEG или уже маленькое — пометка .none, отдаём оригинал
+  const TH_RUN = new Map();
+  function thumbFile(f) {
+    const t = path.join(PH_DIR, 't-' + f);
+    if (fs.existsSync(t)) return Promise.resolve(t);
+    if (fs.existsSync(t + '.none')) return Promise.resolve(null);
+    if (TH_RUN.has(f)) return TH_RUN.get(f);
+    const run = (async () => {
+      const src = await photoFile(f); if (!src) return null;
+      const out = await thumbAsync(fs.readFileSync(src));
+      if (!out) { fs.writeFileSync(t + '.none', ''); return null; }
+      fs.writeFileSync(t + '.tmp', out, { mode: 0o600 }); fs.renameSync(t + '.tmp', t); return t;
+    })().catch(() => null).finally(() => TH_RUN.delete(f));
+    TH_RUN.set(f, run); return run;
+  }
   // как только подборка готова — заранее забираем фото из CRM (сначала первые фото всех квартир, потом остальные),
   // чтобы у риелтора подборка открывалась сразу, а не ждала CRM на каждом фото
   const PF_Q = [], PF_SET = new Set(); let pfRun = 0;
   function prefetch(ids) {
     const by = new Map(crm.objects.map((o) => [o.id, o])), lists = ids.map((id) => (by.get(id) || {}).photos || []);
-    for (let k = 0; k < 8; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !fs.existsSync(path.join(PH_DIR, f))) { PF_SET.add(f); PF_Q.push(f); } }
-    while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const f = PF_Q.shift(); try { await photoFile(f); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
+    for (let k = 0; k < 8; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !fs.existsSync(path.join(PH_DIR, 't-' + f)) && !fs.existsSync(path.join(PH_DIR, 't-' + f + '.none'))) { PF_SET.add(f); PF_Q.push(f); } }
+    while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const f = PF_Q.shift(); try { await photoFile(f); await thumbFile(f); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
   }
   // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
   async function tgForm(method, fields, files) {
@@ -142,8 +158,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const file = path.join(PH_DIR, f);
     try {
       if (!await photoFile(f)) { res.writeHead(404); return res.end(); }
+      // ?w=1 — лёгкая копия для подборки (оригинал уходит клиенту в Telegram)
+      const t = url.searchParams.get('w') ? await thumbFile(f) : null;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
-      fs.createReadStream(file).pipe(res);
+      fs.createReadStream(t || file).pipe(res);
     } catch (e) { res.writeHead(502); res.end(); }
   }
 

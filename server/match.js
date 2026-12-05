@@ -442,6 +442,7 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
     if (h && x.area.houses.some((y) => sameStreet(h.street, y.core) && sameHouse(h.hn, y.hn))) return true;
     return !!(x.area && ll && areaDist(ll, x.area) < 60);
   }
+  const LOC_MISS = /не совпада|не соответству|не в жк|не в нужном жк|не тот жк|другой жк|вне жк|не относится к жк/;
   function locScore(o, ll, places, plan, stations, metroKm) {
     const hits = [], dk = (p) => dist(ll, p) / 1000;
     const fd = normD(district(o)) || '', txt = low(o.addr + ' ' + o.about);
@@ -449,6 +450,9 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
     for (const x of places.filter((y) => y.role === 'nocomplex')) if (inJk(o, ll, x)) return { score: 0, x: 1, hits: [`ЖК «${x.name}» — клиент его не рассматривает`] };
     if (!plan.types.length) {
       const sc = metroKm == null ? 85 : metroKm <= 1 ? 100 : metroKm <= 2 ? 92 : 85;
+      // в запросе есть место, которого нет на карте (ЖК не нашёлся и т. п.) — это не «расположение не важно»: ориентир условный, решает ИИ
+      const unk = places.filter((y) => y.role === 'other');
+      if (unk.length) return { score: Math.min(sc, 60), hits: [`«${unk.map((y) => y.name).join('», «')}» не нашлось на карте — оцени по адресу и описанию, балл по метро условный`] };
       return { score: sc, hits: [metroKm != null && metroKm <= 2 ? 'расположение не важно, рядом метро' : 'расположение не важно'] };
     }
     let best = 0;
@@ -760,6 +764,8 @@ other — другое важное о квартире (этаж, балкон,
         else if (o.metro) o._loc.метро = short(o.metro, 80);
         const r = locScore(o, ll, places, plan, stations, mk);
         o._loc.совпадения = r.hits; o._loc.ориентир = r.score; o._o = r.score == null ? -1 : r.score; if (r.x) o._x = 1;
+        // ориентир точный: у квартиры есть точка и все места запроса нашлись на карте
+        o._prec = !!(ll && plan.types.length && places.filter((x) => x.role === 'anchor' || x.role === 'complex').every((x) => x.ll || x.area));
         o._loc.описание = short(o.about, 250);
       }
       list = list.filter((o) => !o._x);   // ЖК и районы, которые клиент не рассматривает, — не предлагаем вовсе
@@ -808,6 +814,16 @@ other — другое важное о квартире (этаж, балкон,
     const known = new Map(cand.map((x) => [String(x.id), x.id]));
     const items = outs.flatMap((o) => (o.out && o.out.items) || []).filter((i) => known.has(String(i.id)))
       .map((i) => ({ id: known.get(String(i.id)), score: Math.max(0, Math.min(100, i.score | 0)), why: short(i.why, 220) }));
+    if (st === 'loc') {
+      // ИИ не может «перебить» точный ориентир по карте вверх (только уточнить в пределах 20 баллов),
+      // и не ставит высокий балл, когда сам пишет, что место не совпадает
+      const ob = new Map(list.map((o) => [o.id, o]));
+      for (const it of items) {
+        const o = ob.get(it.id);
+        if (o && o._prec && o._o >= 0) it.score = Math.min(it.score, o._o + 20);
+        if (it.score > 35 && LOC_MISS.test(low(it.why))) it.score = 35;
+      }
+    }
     if (items.length) for (const o of rest) items.push({ id: o.id, score: o._o, why: short(noPts((o._hits || []).join('; ')), 220) });
     // «Состав»: у клиента нет детей / животных — фразы о них из комментария убираем
     if (st === 'comp' && who && (!who.kids || !who.pets)) {
