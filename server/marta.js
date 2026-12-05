@@ -24,6 +24,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   db.picks = db.picks || {};       // последний подбор в каждом чате: db.picks[uid][chatId] = { at, text, res, sent: [] }
   db.clients = db.clients || {};   // клиент в чате: db.clients[uid][chatId] = { req, watch, notes: [{ at, k: 'req'|'note', text }] }
   const clientOf = (uid, chatId) => { const u = db.clients[uid] = db.clients[uid] || {}; return u[chatId] = u[chatId] || { req: '', watch: false, notes: [] }; };
+  // комментарии риелтора о клиенте («не предлагать ЖК Арт-Сити») — в каждом подборе и в Слежке, отдельно от требований
+  const cmtOf = (cl) => { const cm = (cl && cl.cmt) || []; return cm.length ? short('Комментарии риелтора о клиенте, учитывать обязательно: ' + cm.map((x) => x.text.replace(/[.\s]+$/, '')).join('; '), 1200) : ''; };
   const RUN = new Map();           // подборы, которые идут сейчас: 'uid:chatId' → { at, text }
 
   // ---------- квартиры из CRM ----------
@@ -176,7 +178,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   async function runMatch(a, text, budget, base, onProgress, opt = {}) {
     const t0 = Date.now(); const mu = mon(a.user.id); mu.runs++; if (opt.watch) mu.w++;
     let r;
-    try { r = await UALS.run({ uid: a.user.id }, () => matcher.run(text, { budget, onProgress, pool: opt.pool })); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
+    try { r = await UALS.run({ uid: a.user.id }, () => matcher.run(text, { budget, onProgress, pool: opt.pool, note: opt.note })); } catch (e) { console.error('подбор', e); r = { ok: false, error: 'Ошибка подбора: ' + e.message }; }
     const entry = { at: Date.now(), uid: a.user.id, who: a.user.name + (opt.watch ? ' · слежение' : ''), text, ok: !!r.ok, n: r.ok ? r.items.length : 0, inRange: r.inRange || 0, ms: Date.now() - t0,
       tokens: r.ai ? (r.ai.prompt_tokens || 0) + (r.ai.completion_tokens || 0) : 0, error: r.ok ? (r.aiError || null) : r.error, notFound: r.notFound || [] };
     db.matchLog.unshift(entry); db.matchLog.length = Math.min(db.matchLog.length, LOG_MAX);
@@ -211,6 +213,13 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
     return fresh.length;
   }
+  // «Появились новые квартиры: N» — пока риелтор не заходил в подборку, новые суммируются в одно сообщение (оно переезжает вниз)
+  function newNote(cl, pk, n) {
+    const last = [...cl.notes].reverse().find((x) => x.k === 'new');
+    if (last && (pk.seen || 0) < last.at) { n += last.n || 0; cl.notes = cl.notes.filter((x) => x !== last); }
+    cl.notes.push({ at: Date.now(), k: 'new', n, text: 'Появились новые квартиры для клиента: ' + n });
+    if (cl.notes.length > NOTES_MAX) cl.notes.splice(0, cl.notes.length - NOTES_MAX);
+  }
   const note = (cl, k, text) => { cl.notes.push({ at: Date.now(), k, text: short(text, 1000) }); if (cl.notes.length > NOTES_MAX) cl.notes.splice(0, cl.notes.length - NOTES_MAX); };
   // слежение: новые квартиры из CRM проверяются по требованиям клиентов, с которыми Марта работает
   async function watchTick() {
@@ -223,8 +232,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       for (const [uid, all] of Object.entries(db.clients)) for (const [chat, cl] of Object.entries(all)) {
         const pk = (db.picks[uid] || {})[chat], user = (db.users || []).find((x) => String(x.id) === String(uid));
         if (!cl.watch || !cl.req || !pk || !pk.res || !pk.res.ok || !user || user.blocked || tokState(uid).over || RUN.has(uid + ':' + chat) || !(db.chats[uid] || {})[chat]) continue;
-        const out = await runMatch({ user: { id: user.id, name: user.name, role: user.role } }, cl.req, null, pk.base || '', null, { watch: true, pool });
-        if (out.ok) { const n = mergePick(uid, chat, out, cl.req, pk.base, true); if (n) { bump && bump(uid); } save(); }
+        const out = await runMatch({ user: { id: user.id, name: user.name, role: user.role } }, cl.req, null, pk.base || '', null, { watch: true, pool, note: cmtOf(cl) });
+        if (out.ok) { const n = mergePick(uid, chat, out, cl.req, pk.base, true); if (n) { newNote(cl, pk, n); bump && bump(uid); } save(); }
       }
     } catch (e) { console.error('слежение:', e.message); } finally { watchBusy = false; }
   }
@@ -487,7 +496,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
           const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
-          runMatch(a, text, budget, base, (f) => { run.p = f; }).then((out) => {
+          runMatch(a, text, budget, base, (f) => { run.p = f; }, { note: cmtOf(cl) }).then((out) => {
             mergePick(a.user.id, chat, out, text, base, false, !!b.reset); bump && bump(a.user.id); save();
             if (out.ok && notify) { const n = out.items.length, ch = db.chats[a.user.id][chat], w = n % 10 === 1 && n % 100 !== 11 ? 'квартира' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'квартиры' : 'квартир';
               notify(a.user.id, 'marta', { title: 'Марта' + (ch && ch.name ? ': ' + ch.name : ''), body: 'Подборка готова: ' + n + ' ' + w, chat: String(chat), tag: 'p' + chat }); }
@@ -536,13 +545,27 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (cn && req.method === 'POST') {
         if (!(db.chats[a.user.id] || {})[cn[1]]) return send(res, 404, { error: 'Чат не найден' }, req), true;
         const b = await body(req), cl = clientOf(a.user.id, cn[1]);
-        if (cn[2] === 'note') { const t = short(b.text, 1000); if (!t) return send(res, 400, { error: 'Пустой комментарий' }, req), true; note(cl, 'note', t); cl.req = short((cl.req ? cl.req.replace(/[.\s]+$/, '') + '. ' : '') + t, 2000); }
+        let removed = null;
+        if (cn[2] === 'note') {
+          const t = short(b.text, 1000); if (!t) return send(res, 400, { error: 'Пустой комментарий' }, req), true;
+          note(cl, 'note', t); cl.cmt = [...(cl.cmt || []), { at: Date.now(), text: t }].slice(-30);
+          // уже подобранные квартиры, которые комментарий исключает (ЖК, район), — убираем из «Нового» сразу
+          const pk = (db.picks[a.user.id] || {})[cn[1]];
+          if (pk && pk.res && pk.res.ok && pk.res.items.length && S.openaiKey && !tokState(a.user.id).over) {
+            const open = pk.res.items.filter((x) => !(pk.dec || {})[x.id] && !(pk.sent || []).includes(x.id)).map((x) => x.id);
+            try {
+              const ex = await UALS.run({ uid: a.user.id }, () => matcher.excluded(t, open));
+              if (ex.ids.length) { const off = new Set(ex.ids); pk.res = { ...pk.res, items: pk.res.items.filter((x) => !off.has(x.id)) }; pk.ver = (pk.ver || 0) + 1; }
+              removed = { n: ex.ids.length, places: ex.places };
+            } catch (e) { console.error('комментарий → подборка:', e.message); }
+          }
+        }
         else if (cl.watch !== !!b.on) {
           cl.watch = !!b.on;
           note(cl, 'w', cl.watch ? 'Включила Слежку. Буду добавлять в подборку подходящие новые квартиры' : 'Выключила Слежку. Новые квартиры больше не добавляю, требования клиента сохранила');
         }
         bump && bump(a.user.id); save();
-        return send(res, 200, { client: cl }, req), true;
+        return send(res, 200, { client: cl, removed }, req), true;
       }
       const ps = p.match(/^\/api\/chats\/(-?\d+)\/pick\/seen$/);
       const pr = p.match(/^\/api\/chats\/(-?\d+)\/pick\/reject$/);

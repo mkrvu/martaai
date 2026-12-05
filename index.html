@@ -759,6 +759,8 @@ $('#pane').addEventListener('click',async e=>{
  if(a==='rej')rejectSheet(c,m.m.id,m.incog?m:null,()=>removeMsg(c.id,m));
  if(a==='all')m.incog?resultsPanel(c,m):resultsPanel(c);
  if(a==='wOn'){m.done=true;upd(c.id,m);realWatchSet(c,true);return}
+ if(a==='pOpen'){realResults(c,c.lastMatch);return}
+ if(a==='pRe'){if(m.done)return;if(c.busy){toast('Марта уже подбирает квартиры');return}m.done=true;m.html+='<br><br><b>Пересобираю подборку</b>';upd(c.id,m);realSearch(c,c.reqText,false,false,{asked:true,reset:true});return}
  if(a==='pAdd'||a==='pNew'){if(m.done)return;m.done=true;m.html+=`<br><br><b>${a==='pNew'?'Делаю подборку заново':'Добавляю новые к нынешним'}</b>`;upd(c.id,m);realSearch(c,m.pq,false,false,{asked:true,reset:a==='pNew'});return}
  if(a==='rall')realResults(m.incog?null:c,m.incog?m.res:c.lastMatch,m.incog?c:null);
  if(a==='start'){m.done=true;upd(c.id,m);startSearch(c,{title:'Ищу квартиры для '+gen(first(c)),cost:12})}
@@ -977,8 +979,11 @@ function realWatch(c,run,prev){c.busy=true;
  setTimeout(poll,1200)}
 // комментарии Марте и запросы подбора с сервера — заметками в переписке, по времени
 function realNotes(c){const ns=(c.client&&c.client.notes)||[];let add=0;
+ // «Появились новые квартиры» сервер объединяет, пока риелтор не открыл подборку: старое сообщение уходит, новое — внизу
+ {const keep=new Set(ns.filter(n=>n.k==='new').map(n=>'n'+n.at)),gone=c.msgs.filter(m=>m.nnew&&!keep.has(m.nk));if(gone.length){c.msgs=c.msgs.filter(m=>!gone.includes(m));add++}}
  for(const n of ns){const key='n'+n.at,txt=(n.k==='req'?'Подбор: ':'')+n.text;if(c.msgs.some(m=>m.nk===key))continue;
   if(n.k==='w'){const m=msg({t:'marta',html:esc(n.text),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
+  if(n.k==='new'){const m=msg({t:'marta',nnew:1,html:`Появились новые квартиры для клиента: <b>${n.n}</b><br>Они уже в подборке`,kb:[{t:'Открыть подборку',a:'pOpen',pr:1}],time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);if(i===c.msgs.length-1){c.pv=pvOf(m);renderList()}add++;continue}
   if(n.k==='off'){const m=msg({t:'marta',html:esc(n.text),kb:[{t:'Включить Слежку',a:'wOn',pr:1}],done:!!c.watch||n!==ns.filter(x=>x.k==='off').pop(),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   const loc=c.msgs.find(m=>m.t==='note'&&!m.nk&&m.text===txt);if(loc){loc.nk=key;continue}
   const m=msg({t:'note',text:txt,time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++}
@@ -987,10 +992,12 @@ function realNotes(c){const ns=(c.client&&c.client.notes)||[];let add=0;
 function realRefresh(c){tokLoad();if(c.rfT)return;c.rfT=setTimeout(async()=>{c.rfT=null;try{const j=await api('/api/chats/'+c.tid+'/pick');setPick(c,j);renderList();if(openId===c.id){hmBadge();const L=$('#layer .panel[data-real]');if(L&&L._redraw)L._redraw()}}catch(e){}},300)}
 async function realNote(c,text){const m=push(c.id,msg({t:'note',text,ts:Date.now()}));c.setMode(false);
  let j;try{j=await api('/api/chats/'+c.tid+'/note',{body:{text}})}catch(er){toast(mErrText(er));removeMsg(c.id,m);return}
- c.client=j.client;const n=j.client.notes[j.client.notes.length-1];if(n)m.nk='n'+n.at;c.reqText=j.client.req;await sleep(450);
- if(!c.lastMatch){push(c.id,msg({t:'marta',html:'Записала. Учту, когда вы запустите подбор.'}));return}
- if(c.busy){push(c.id,msg({t:'marta',html:'Записала. Учту в следующем подборе.'}));return}
- push(c.id,msg({t:'marta',html:'Учла комментарий. Пересчитываю подборку.'}));await sleep(400);realSearch(c,c.reqText,false,true)}
+ c.client=j.client;const n=[...j.client.notes].reverse().find(x=>x.k==='note');if(n)m.nk='n'+n.at;c.reqText=j.client.req;await sleep(300);
+ // комментарий Марта помнит для этого клиента: он идёт в каждый подбор и в Слежку; квартиры, которые он исключает (ЖК, район), убраны сразу
+ const r=j.removed;let h=c.lastMatch?'Запомнила для этого клиента. Учту в подборе и Слежке.':'Запомнила для этого клиента. Учту, когда вы запустите подбор, и в Слежке.';
+ if(r&&r.n)h+=`<br>Убрала из подборки ${r.n} ${plural(r.n,'квартиру','квартиры','квартир')}${r.places&&r.places.length?' ('+esc(r.places.join(', '))+')':''}.`;
+ const re=c.lastMatch&&!c.busy;if(re)h+='<br>Чтобы комментарий учёлся и в оценке остальных квартир, пересоберите подборку.';
+ push(c.id,msg({t:'marta',html:h,...(re?{kb:[{t:'Пересобрать подборку',a:'pRe'}]}:{})}));if(r&&r.n)realRefresh(c)}
 async function realWatchSet(c,on){try{const j=await api('/api/chats/'+c.tid+'/watch',{body:{on}});c.client=j.client;c.watch=!!j.client.watch;
  for(const m of c.msgs)if(m.kb&&m.nk&&!m.done&&c.watch){m.done=true;upd(c.id,m)}realNotes(c);refreshHead();renderList();if(openId===c.id){const hm=$('#hm');if(hm){hm.querySelector('.wd')?.remove();if(c.watch)hm.insertAdjacentHTML('beforeend','<span class="wd"></span>')}}}catch(er){toast(mErrText(er))}}
 async function realInit(c){if(c.pickInit)return;c.pickInit=true;

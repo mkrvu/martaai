@@ -209,13 +209,14 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
 - center — «в центре», «ближе к центру», «недалеко от центра».
 - complex — предпочтительный ЖК (жилой комплекс), который назвал клиент: «ЖК Солнечный город», «в Светлой долине».
 - district — предпочтительный район города. В district впиши официальное название из списка: ${DISTRICTS.join(', ')}.
+- nocomplex — ЖК (жилой комплекс), который клиент НЕ рассматривает или который не надо предлагать: «не предлагать ЖК Арт-Сити», «кроме Светлой долины», «не нравится ЖК Мой ритм». В aliases — написания названия кириллицей и латиницей, без слова «ЖК».
 - exclude — район, который клиент НЕ рассматривает («кроме Авиастроительного», «только не Авиастрой»). В district — официальное название.
 - other — то, чего нет на карте («тихий двор», «зелёный район»).
 Сокращения районов (так пишут риелторы и клиенты): СВ, Сов, Азина, Горки — Советский; ПР, Прив — Приволжский; ВХ, Вахит, центр города — Вахитовский; НС, Новосав, Квартал, Ново-Сав — Ново-Савиновский; АВ, Авик, Авиастрой — Авиастроительный; МС, Моск — Московский; КР, Кир — Кировский.
 Для каждого: name — как написал клиент; role; cat — что это за объект: house (конкретный дом: «Баки Урманче 4», «Чистопольская 20» — каждый дом отдельной привязкой; в address — улица и номер дома), street (улица целиком), mall (ТЦ, ТРЦ, торговый комплекс), complex (ЖК), school, kindergarten, university, hospital, park, metro (станция метро), work (работа, офис, завод), other; address — адрес места в Казани (улица и дом), только если ты его точно знаешь, иначе пустая строка («ТЦ Южный» — «проспект Победы, 91», «МЕГА» — «проспект Победы, 141»); aliases — другие написания названия для ЖК и мест: латиницей и кириллицей, слитно и раздельно (для «ЖК Кловерхаус» — «Clover House», «Кловер Хаус», «Кловерхаус»; для «ArtCity» — «Art City», «Арт Сити»), без слова «ЖК»; если других нет — пустой список; для ЖК в address — адрес одного из домов ЖК (улица и номер), если точно знаешь; district — официальное название района для district и exclude, иначе пустая строка; walk — true, если клиент хочет пешком/«в шаговой доступности»/«прямо рядом», иначе false; query — название места без слов «ТЦ», «ЖК» и без города, как оно подписано на карте (например «KazanMall», «Мега», «Южный», «Казанский федеральный университет», «Солнечный город»). «ТЦ Родина» и «ЖК Родина» — разные места: тип указывай в cat, для district/exclude/metro/center/other — пустая строка; lat, lng — примерные координаты, если уверен, иначе null.
 Любое название, которое может быть местом, — даже одно слово без пояснений («Atlantis», «Ривьера», «Гранд») — выписывай: если не знаешь, что это, — role anchor, cat other, в aliases — написания латиницей и кириллицей. Пустой список — только если в запросе точно ничего нет о расположении. Ничего не выдумывай.`;
   const PLACES_SCHEMA = { type: 'object', additionalProperties: false, required: ['places'], properties: { places: { type: 'array', items: { type: 'object', additionalProperties: false,
-    required: ['name', 'role', 'except', 'aliases', 'cat', 'district', 'walk', 'query', 'address', 'lat', 'lng'], properties: { name: { type: 'string' }, role: { type: 'string', enum: ['anchor', 'metro', 'center', 'complex', 'district', 'exclude', 'other'] },
+    required: ['name', 'role', 'except', 'aliases', 'cat', 'district', 'walk', 'query', 'address', 'lat', 'lng'], properties: { name: { type: 'string' }, role: { type: 'string', enum: ['anchor', 'metro', 'center', 'nocomplex', 'complex', 'district', 'exclude', 'other'] },
       aliases: { type: 'array', items: { type: 'string' } }, except: { type: 'array', items: { type: 'string' } }, cat: { type: 'string', enum: ['house', 'mall', 'complex', 'school', 'kindergarten', 'university', 'hospital', 'park', 'street', 'metro', 'work', 'other'] }, address: { type: 'string' },
       district: { type: 'string' }, walk: { type: 'boolean' }, query: { type: 'string' }, lat: { type: ['number', 'null'] }, lng: { type: ['number', 'null'] } } } } } };
   const geoMemo = new Map();
@@ -372,7 +373,7 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
         if (off.length) { item.stations = stations.filter((x) => !off.includes(x)); item.found = 'все станции, кроме: ' + off.map((x) => x.name).join(', '); }
         list.push(item); continue;
       }
-      if (p.role === 'complex' || (p.role === 'anchor' && cat === 'complex')) {
+      if (p.role === 'complex' || p.role === 'nocomplex' || (p.role === 'anchor' && cat === 'complex')) {
         item.aliases = jkAliases(item, p.aliases);
         const ar = await complexArea(item, item.aliases, [item.query, item.name, ...(p.aliases || [])].map((x) => jkCore(x || '')), pool);
         if (ar) { item.area = { boxes: ar.boxes, pts: ar.pts, houses: ar.houses }; item.ll = ar.ll; item.found = ar.how; item.how = 'карта'; }
@@ -434,10 +435,18 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
     const cpt = stations.filter((x) => /тукая|кремл/i.test(x.name)), zpt = stations.filter((x) => CZ_NAMES.some((n) => low(x.name).includes(n)));
     return { types, w, cpt, zpt };
   }
+  // квартира в этом ЖК: название в адресе/описании, дом ЖК или точка внутри ЖК на карте
+  function inJk(o, ll, x) {
+    if (jkMention(o, x.aliases || jkAliases(x))) return true;
+    const h = x.area && x.area.houses.length ? addrHouse(o.addr) : null;
+    if (h && x.area.houses.some((y) => sameStreet(h.street, y.core) && sameHouse(h.hn, y.hn))) return true;
+    return !!(x.area && ll && areaDist(ll, x.area) < 60);
+  }
   function locScore(o, ll, places, plan, stations, metroKm) {
     const hits = [], dk = (p) => dist(ll, p) / 1000;
     const fd = normD(district(o)) || '', txt = low(o.addr + ' ' + o.about);
-    for (const x of places.filter((y) => y.role === 'exclude')) if (fd && fd === normD(x.district)) return { score: 0, hits: [`район ${x.district} — клиент его не рассматривает`] };
+    for (const x of places.filter((y) => y.role === 'exclude')) if (fd && fd === normD(x.district)) return { score: 0, x: 1, hits: [`район ${x.district} — клиент его не рассматривает`] };
+    for (const x of places.filter((y) => y.role === 'nocomplex')) if (inJk(o, ll, x)) return { score: 0, x: 1, hits: [`ЖК «${x.name}» — клиент его не рассматривает`] };
     if (!plan.types.length) {
       const sc = metroKm == null ? 85 : metroKm <= 1 ? 100 : metroKm <= 2 ? 92 : 85;
       return { score: sc, hits: [metroKm != null && metroKm <= 2 ? 'расположение не важно, рядом метро' : 'расположение не важно'] };
@@ -750,9 +759,10 @@ other — другое важное о квартире (этаж, балкон,
         if (ll && stations.length) { const m = stations.map((s2) => ({ s: s2, d: dist(ll, [s2.lat, s2.lng]) })).sort((a1, b2) => a1.d - b2.d)[0]; mk = m.d / 1000; o._loc.метро = `${m.s.name}, ${mk.toFixed(1)} км`; }
         else if (o.metro) o._loc.метро = short(o.metro, 80);
         const r = locScore(o, ll, places, plan, stations, mk);
-        o._loc.совпадения = r.hits; o._loc.ориентир = r.score; o._o = r.score == null ? -1 : r.score;
+        o._loc.совпадения = r.hits; o._loc.ориентир = r.score; o._o = r.score == null ? -1 : r.score; if (r.x) o._x = 1;
         o._loc.описание = short(o.about, 250);
       }
+      list = list.filter((o) => !o._x);   // ЖК и районы, которые клиент не рассматривает, — не предлагаем вовсе
       list.sort((a1, b2) => b2._o - a1._o);   // сначала лучшие по ориентиру
       locInfo = { виды: plan.types.length ? plan.types.map((t) => ({ anchor: 'привязка', complex: 'предпочтительный ЖК', district: 'предпочтительный район' }[t]) + ' — до ' + plan.w[t]) : ['без определённых критериев'] };
     }
@@ -785,7 +795,7 @@ other — другое важное о квартире (этаж, балкон,
     if (st === 'comp' && who) subject.состав = { кто: who.who || 'не сказано', человек: who.people ?? 'не сказано', дети: who.kids ? (who.kidsN ? who.kidsN + ' реб.' : 'есть') : 'нет', животные: who.pets ? (who.petsWhat || 'есть') : 'нет' };
     // Места: точка или улица — с тем, что нашлось на карте; район — сравнить с «район» квартиры; остальное — по описанию
     if (st === 'loc' && places) {
-      const RL = { anchor: 'привязка', metro: 'привязка: любое метро', center: 'привязка: центр', complex: 'предпочтительный ЖК', district: 'предпочтительный район', exclude: 'не рассматривает район', other: 'не на карте — смотри описание' };
+      const RL = { anchor: 'привязка', metro: 'привязка: любое метро', center: 'привязка: центр', complex: 'предпочтительный ЖК', nocomplex: 'клиент не рассматривает этот ЖК', district: 'предпочтительный район', exclude: 'не рассматривает район', other: 'не на карте — смотри описание' };
       subject.расположение = { ...locInfo, места: places.map((x) => ({ место: x.name, вид: RL[x.role] || x.role, ...(x.district ? { район: x.district } : {}), ...(x.walk ? { пешком: true } : {}),
         ...(x.role === 'anchor' || x.role === 'complex' ? { на_карте: x.ll ? (x.found || x.query) + (x.how === 'примерно' ? ' (примерно)' : '') : 'не нашлось' } : {}) })) };
     }
@@ -831,7 +841,7 @@ other — другое важное о квартире (этаж, балкон,
   }
 
   // ---------- Подбор целиком (mStageAll) ----------
-  async function run(text, { budget, onProgress, pool } = {}) {
+  async function run(text, { budget, onProgress, pool, note } = {}) {
     const t0 = Date.now(), use = { calls: 0, prompt_tokens: 0, completion_tokens: 0 };
     // доля готовности 0…1: карта мест, расположение (пачки ИИ), затем состав и квартира вместе
     const pr = { f: 0, tot: {}, done: {} }, set = (f) => { if (f > pr.f) { pr.f = f; if (onProgress) onProgress(Math.min(0.99, f)); } };
@@ -844,7 +854,8 @@ other — другое важное о квартире (этаж, балкон,
     set(0.04);
     const reqText = short(text, 1500);
     if (!reqText) return { ok: false, error: M_NEED };
-    const rg = rangeOf(reqText, budget);
+    const rg = rangeOf(reqText, budget);   // бюджет и комнаты — только из требований, комментарии их не сбивают
+    const aiText = note ? short(reqText.replace(/[.\s]+$/, '') + '. ' + note, 2600) : reqText;
     if (!(rg && rg.budget && rg.rooms.length)) return { ok: false, error: M_NEED };
     if (!String(settings().openaiKey || '').trim()) return { ok: false, error: NO_KEY };
     const stations = ((getStations && getStations()) || []).filter((s) => s && s.name && Number.isFinite(+s.lat) && Number.isFinite(+s.lng)).map((s) => ({ ...s, lat: +s.lat, lng: +s.lng }));
@@ -853,11 +864,11 @@ other — другое важное о квартире (этаж, балкон,
     const objs = all.filter((o) => mInRange(o, rg)).sort((a, b) => oTime(b) - oTime(a));
     if (!objs.length) return { ok: false, error: NO_FLATS };
     return ALS.run(use, async () => {
-      const loc = await stage('loc', reqText, objs, rg, stations);
+      const loc = await stage('loc', aiText, objs, rg, stations);
       if (loc.failed) return { ok: false, error: loc.failed };
       const by = new Map(objs.map((o) => [o.id, o]));
       const objs2 = loc.items.map((i) => by.get(i.id)).filter(Boolean);
-      const [comp, flat] = await Promise.all(['comp', 'flat'].map((st) => stage(st, reqText, objs2, rg, stations)));
+      const [comp, flat] = await Promise.all(['comp', 'flat'].map((st) => stage(st, aiText, objs2, rg, stations)));
       const bad = [comp, flat].find((x) => x.failed);
       if (bad) return { ok: false, error: bad.failed };
       return {
@@ -872,5 +883,22 @@ other — другое важное о квартире (этаж, балкон,
     });
   }
 
-  return { DEF_PROMPTS: { ...DEF }, LADDER: [...LADDER], rangeOf, run, geoStatus: () => GEO.status() };
+  // комментарий риелтора о клиенте («не предлагать ЖК Арт-Сити»): какие из уже подобранных квартир он исключает.
+  // Одна короткая проверка ИИ (разбор мест), без пересбора подборки
+  async function excluded(text, ids, { pool } = {}) {
+    const all = (pool || (getPool && getPool()) || []), want = new Set(ids), objs = all.filter((o) => want.has(o.id));
+    if (!objs.length || !String(settings().openaiKey || '').trim()) return { ids: [], places: [] };
+    const stations = ((getStations && getStations()) || []).filter((s) => s && s.name && Number.isFinite(+s.lat) && Number.isFinite(+s.lng)).map((s) => ({ ...s, lat: +s.lat, lng: +s.lng }));
+    const use = { calls: 0, prompt_tokens: 0, completion_tokens: 0 };
+    return ALS.run(use, async () => {
+      const p = await placesOf(short(text, 1500), stations, all);
+      const ex = (p.list || []).filter((x) => x.role === 'nocomplex' || x.role === 'exclude');
+      if (!ex.length) return { ids: [], places: [] };
+      const out = [];
+      for (const o of objs) { const ll = llNum(o.lat) != null && llNum(o.lng) != null ? [+o.lat, +o.lng] : null; if (locScore(o, ll, ex, { types: [] }, stations, null).x) out.push(o.id); }
+      return { ids: out, places: ex.map((x) => x.role === 'nocomplex' ? 'ЖК ' + String(x.name).replace(/^\s*(жк|жилой комплекс)\s*/i, '').replace(/[«»"]/g, '') : x.district + ' район') };
+    });
+  }
+
+  return { DEF_PROMPTS: { ...DEF }, LADDER: [...LADDER], rangeOf, run, excluded, geoStatus: () => GEO.status() };
 };
