@@ -112,7 +112,7 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .wb:hover{background:rgba(124,92,240,.25)}
 @keyframes mpulse{0%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,.7)}50%{opacity:.45;box-shadow:0 0 0 5px rgba(169,139,255,0)}100%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,0)}}
 .qbar{display:flex;align-items:center;gap:8px;padding:3px 10px 3px 14px;background:rgba(22,22,24,.94);border-top:.5px solid var(--sep);z-index:2;font-size:13.5px;animation:rise .25s}
-.qbar .qt{flex:1;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.qbar .qi{font-size:13px}
+.qbar .qt{flex:1;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.qbar .qi{font-size:13px}.qbar.err .qt{color:#ff9f0a}
 .qbar button{font-size:13.5px;font-weight:600;color:var(--blue);min-height:30px;padding:0 6px}
 .qbar button.cx{color:var(--sub);font-size:15px;min-width:30px}
 .sbtn.q{background:#3a3150;color:#cdbdff}
@@ -127,7 +127,7 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .enter{animation:rise .32s cubic-bezier(.2,.9,.3,1.1) both}
 .datechip,.sys{align-self:center;background:rgba(40,40,46,.75);backdrop-filter:blur(10px);font-size:13px;font-weight:500;padding:3px 10px;border-radius:12px;margin:6px 0;text-align:center;max-width:90%}
 .sys{color:#d8d0ff;font-weight:400}
-.b{max-width:72%;padding:7px 11px;border-radius:18px;font-size:15.5px;line-height:20.5px;overflow-wrap:anywhere}
+.b{max-width:72%;padding:7px 11px;border-radius:18px;font-size:15.5px;line-height:20.5px;overflow-wrap:anywhere;white-space:pre-line}
 .b.in{background:var(--in);align-self:flex-start;border-bottom-left-radius:6px}
 .b.out{background:linear-gradient(160deg,var(--out1),var(--out2));align-self:flex-end;border-bottom-right-radius:6px}
 .t{float:right;font-size:11.5px;color:rgba(255,255,255,.6);margin:7px 0 -4px 10px;display:inline-flex;gap:2px;align-items:center;white-space:nowrap}
@@ -653,11 +653,13 @@ function qTick(){const t=Date.now();for(const id in C){const c=C[id];if(c.real)c
 setInterval(qTick,1000);
 function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c.real?(c.q||{items:[]}):c;const qn=c&&c.real?Q.items.length+(Q.sending?1:0):(c&&c.queue||[]).length;if(!c||!qn){el.innerHTML='';return}
  const sec=c.real?(Q.sending?0:Math.max(0,Math.ceil((Q.next-Date.now())/1000))):Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=qn;
+ if(c.real&&Q.paused){const ph=`<div class="qbar err"><span class="qi">⚠️</span><div class="qt" data-q="open" role="button" tabindex="0" title="${esc(Q.error||'')}">Отправка остановлена: квартира дошла не целиком</div><button data-q="retry" title="Дослать недостающее и продолжить">Дослать</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;if(el.dataset.p!=='1'||!el.firstChild){el.innerHTML=ph;el.dataset.p='1'}return}
+ if(el.dataset.p==='1'){el.innerHTML='';el.dataset.p=''}
  const html=`<div class="qbar"><span class="qi">🕓</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">Очередь: ${n} · след. через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</div><button data-q="now" title="Отправить следующую сейчас">Сейчас</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;
  if(!el.firstChild){el.innerHTML=html}else{el.querySelector('.qt').innerHTML=html.match(/<div class="qt"[^>]*>([\s\S]*?)<\/div><button/)[1]}}
 $('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
- if(c.real){const k=b.dataset.q;if(k==='open'){realResults(c,c.lastMatch);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{c.q=j.queue;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена')}).catch(er=>toast(er.message));return}
+ if(c.real){const k=b.dataset.q;if(k==='open'){realResults(c,c.lastMatch);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{c.q=j.queue;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
  if(b.dataset.q==='open'){queuePanel(c);return}
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,qShift(c),true)}
  if(b.dataset.q==='cancel')cancelQueue(c);

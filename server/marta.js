@@ -9,6 +9,7 @@ const UALS = new AsyncLocalStorage();   // чей подбор сейчас ид
 const DEF_CRM = 'https://adresacrm.ru';
 const SYNC_MIN = 5;              // раз в сколько минут забирать квартиры из CRM
 const LOG_MAX = 300;             // сколько подборов хранить в журнале
+const Q_RETRY = +process.env.MARTA_Q_RETRY || 15000;   // пауза перед повтором шага отправки квартиры
 const WATCH_MIN = +process.env.MARTA_WATCH_MIN || 30;            // не чаще чем раз в столько минут Марта проверяет новые квартиры для клиентов на сопровождении
 const NOTES_MAX = 100;           // сколько комментариев Марте хранить на клиента
 
@@ -195,38 +196,83 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- отправка квартиры клиенту ----------
   // фото — обычными фотографиями, альбомами по 10; описание — отдельным сообщением после них
-  async function sendListing(uid, chatId, id) {
-    const ch = (db.chats[uid] || {})[chatId], o = crm.objects.find((x) => x.id === id);
-    if (!ch || !o) throw new Error(!ch ? 'чат не найден' : 'квартиры уже нет в базе CRM');
-    const cap = caption(o), bufs = [];
-    for (const f of (o.photos || []).slice(0, 30)) { try { const file = await photoFile(f); if (file) bufs.push(fs.readFileSync(file)); } catch (e) { /* без этого фото */ } }
-    const sent = [], to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
-    for (let k = 0; k < bufs.length; k += 10) {
-      const part = bufs.slice(k, k + 10), files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
-      if (part.length > 1) sent.push(...await tgForm('sendMediaGroup', { ...to, media: part.map((_, i) => ({ type: 'photo', media: 'attach://p' + i })) }, files));
-      else sent.push(await tgForm('sendPhoto', { ...to, photo: 'attach://p0' }, files));
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // фото квартиры с повтором: CRM иногда не успевает забрать фото с площадки; битые и пустые файлы не берём
+  async function photoBuf(f) {
+    for (let t = 0; t < 3; t++) {
+      try {
+        const file = await photoFile(f);
+        if (file) { const b = fs.readFileSync(file); if (b.length > 1500) return b; fs.unlinkSync(file); }
+      } catch (e) { /* ещё раз */ }
+      if (t < 2) await sleep(1000 * (t + 1));
     }
-    sent.push(await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: cap }));
-    if (storeMsg) sent.filter((m) => m && m.message_id).forEach((m) => storeMsg(ch, m, true));
-    const pk = (db.picks[uid] || {})[chatId]; if (pk) { if (!pk.sent.includes(id)) pk.sent.push(id); decide(pk, id, 'sent'); }
+    return null;
+  }
+  // квартира уходит по шагам: альбомы фото (по 10), затем описание. Каждый шаг проверяется по ответу Telegram
+  // и запоминается в cur — при сбое досылается ровно то, что не дошло, и следующая квартира не начнётся раньше
+  async function sendListing(uid, chatId, cur) {
+    const ch = (db.chats[uid] || {})[chatId], o = crm.objects.find((x) => x.id === cur.id);
+    if (!ch || !o) throw new Error(!ch ? 'чат не найден' : 'квартиры уже нет в базе CRM');
+    const to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
+    const keep = (ms) => { if (storeMsg) ms.filter((m) => m && m.message_id).forEach((m) => storeMsg(ch, m, true)); bump && bump(uid); };
+    if (!cur.files) {
+      const want = (o.photos || []).slice(0, 30), got = [];
+      for (const f of want) if (await photoBuf(f)) got.push(f);
+      if (want.length && !got.length) { const e = new Error('не загрузились фото из CRM'); e.noPhotos = true; throw e; }
+      cur.files = got; cur.parts = 0; save();
+    }
+    const n = Math.ceil(cur.files.length / 10);
+    for (let k = cur.parts; k < n; k++) {
+      const names = cur.files.slice(k * 10, k * 10 + 10), part = [];
+      for (const f of names) { const b = await photoBuf(f); if (!b) throw new Error('фото пропало из кэша, повторю'); part.push(b); }
+      const files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
+      let res;
+      if (part.length > 1) {
+        res = await tgForm('sendMediaGroup', { ...to, media: part.map((_, i) => ({ type: 'photo', media: 'attach://p' + i })) }, files);
+        if (!Array.isArray(res) || res.length !== part.length || res.some((m) => !m || !m.photo)) throw new Error('Telegram принял не все фото альбома');
+      } else {
+        res = [await tgForm('sendPhoto', { ...to, photo: 'attach://p0' }, files)];
+        if (!res[0] || !res[0].photo) throw new Error('Telegram не принял фото');
+      }
+      keep(res); cur.parts = k + 1; save();
+    }
+    if (!cur.cap) {
+      const m = await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text: caption(o) });
+      if (!m || !m.message_id || !m.text) throw new Error('Telegram не принял описание');
+      keep([m]); cur.cap = true; save();
+    }
+    const pk = (db.picks[uid] || {})[chatId]; if (pk) { if (!pk.sent.includes(cur.id)) pk.sent.push(cur.id); decide(pk, cur.id, 'sent'); }
     if (bump) bump(uid);
   }
   // решение по квартире в подборке клиента: q — в очереди, sent — отправлена, rej — отклонена (с причиной)
   const decide = (pk, id, st, why) => { pk.ver = (pk.ver || 0) + 1; pk.dec = pk.dec || {}; pk.dec[id] = { s: st, at: Date.now(), ...(why ? { r: String(why).slice(0, 80) } : {}) }; };
   db.queues = db.queues || {};
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
-  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.sending || null, error: q.error || null } : { items: [], next: 0 }; };
+  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.cur ? q.cur.id : null, paused: !!q.paused, error: q.error || null } : { items: [], next: 0 }; };
   const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
   let qBusy = false;
   async function qTick() {
     if (qBusy) return; qBusy = true;
     try {
       for (const [uid, all] of Object.entries(db.queues)) for (const [chatId, q] of Object.entries(all)) {
-        if (!q.items.length || Date.now() < q.next) continue;
-        const id = q.items.shift(); q.sending = id; bump && bump(uid);
-        try { await sendListing(uid, chatId, id); q.error = null; }
-        catch (e) { q.error = 'Не отправилась квартира: ' + e.message; console.error('очередь квартир:', e.message); }
-        q.sending = null; q.next = Date.now() + gap(); bump && bump(uid); save();
+        if (q.paused || Date.now() < q.next) continue;
+        if (!q.cur) { if (!q.items.length) continue; q.cur = { id: q.items.shift(), tries: 0 }; save(); }
+        const cur = q.cur; bump && bump(uid);
+        try { await sendListing(uid, chatId, cur); q.cur = null; q.error = null; q.next = Date.now() + gap(); }
+        catch (e) {
+          cur.tries = (cur.tries || 0) + 1; console.error('очередь квартир:', cur.id, e.message);
+          const started = (cur.parts || 0) > 0 || cur.cap;
+          if (cur.tries < 4) { q.next = Date.now() + Q_RETRY * cur.tries; }
+          else if (!started) {
+            // ничего не ушло — перепутать нечего: квартира возвращается в «Новое», очередь идёт дальше
+            const pk = (db.picks[uid] || {})[chatId]; if (pk && pk.dec) { delete pk.dec[cur.id]; pk.ver = (pk.ver || 0) + 1; }
+            q.error = 'Квартира не отправлена: ' + e.message + '. Она вернулась в «Новое»'; q.cur = null; q.next = Date.now() + 5000;
+          } else {
+            // часть уже у клиента — дальше не идём, пока риелтор не решит: дослать или отменить
+            q.paused = true; q.error = 'Квартира дошла не целиком (' + e.message + '). Очередь остановлена, чтобы фото и описания не перепутались';
+          }
+        }
+        bump && bump(uid); save();
       }
     } finally { qBusy = false; }
   }
@@ -321,8 +367,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         const b = await body(req), q = queueOf(a.user.id, sm[1]);
         if (sm[2] === 'queue') {
           const pq = (db.picks[a.user.id] || {})[sm[1]];
-          if (b.act === 'cancel') { if (pq) q.items.forEach((x) => decide(pq, x, 'rej', 'убрано из очереди')); q.items = []; }
-          if (b.act === 'now') q.next = 0;
+          if (b.act === 'cancel') { if (pq) q.items.forEach((x) => decide(pq, x, 'rej', 'убрано из очереди')); q.items = []; if (q.paused && q.cur) { if (pq) decide(pq, q.cur.id, 'rej', 'отправка отменена'); q.cur = null; } q.paused = false; q.error = null; }
+          if (b.act === 'now' || b.act === 'retry') { q.next = 0; if (q.paused) { q.paused = false; q.error = null; if (q.cur) q.cur.tries = 0; } }
           if (b.act === 'remove') q.items = q.items.filter((x) => x !== +b.id);
           save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
         }
@@ -332,7 +378,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;
         const pk = (db.picks[a.user.id] || {})[sm[1]];
         if (pk && pk.sent.includes(id)) return send(res, 400, { error: 'Эта квартира уже отправлена клиенту' }, req), true;
-        if (!q.items.includes(id) && q.sending !== id) { q.items.push(id); if (pk) decide(pk, id, 'q'); bump && bump(a.user.id); }
+        if (!q.items.includes(id) && !(q.cur && q.cur.id === id)) { q.items.push(id); if (pk) decide(pk, id, 'q'); bump && bump(a.user.id); }
         save(); qTick();
         return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
       }
