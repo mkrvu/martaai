@@ -121,18 +121,18 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   // уменьшенная копия (до 1080 px, в 5–15 раз легче): t-<имя>; не JPEG или уже маленькое — пометка .none, отдаём оригинал
   const TH_RUN = new Map();
-  function thumbFile(f) {
-    const t = path.join(PH_DIR, 't-' + f);
+  function thumbFile(f, small) {
+    const t = path.join(PH_DIR, (small ? 's-' : 't-') + f), key = (small ? 's:' : '') + f;
     if (fs.existsSync(t)) return Promise.resolve(t);
     if (fs.existsSync(t + '.none')) return Promise.resolve(null);
-    if (TH_RUN.has(f)) return TH_RUN.get(f);
+    if (TH_RUN.has(key)) return TH_RUN.get(key);
     const run = (async () => {
       const src = await photoFile(f); if (!src) return null;
-      const out = await thumbAsync(fs.readFileSync(src));
+      const out = await thumbAsync(fs.readFileSync(src), small ? 360 : 1080, small ? 72 : 78);
       if (!out) { fs.writeFileSync(t + '.none', ''); return null; }
       fs.writeFileSync(t + '.tmp', out, { mode: 0o600 }); fs.renameSync(t + '.tmp', t); return t;
-    })().catch(() => null).finally(() => TH_RUN.delete(f));
-    TH_RUN.set(f, run); return run;
+    })().catch(() => null).finally(() => TH_RUN.delete(key));
+    TH_RUN.set(key, run); return run;
   }
   // как только подборка готова — заранее забираем фото из CRM (сначала первые фото всех квартир, потом остальные),
   // чтобы у риелтора подборка открывалась сразу, а не ждала CRM на каждом фото
@@ -159,7 +159,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     try {
       if (!await photoFile(f)) { res.writeHead(404); return res.end(); }
       // ?w=1 — лёгкая копия для подборки (оригинал уходит клиенту в Telegram)
-      const t = url.searchParams.get('w') ? await thumbFile(f) : null;
+      const w = url.searchParams.get('w'), t = w ? await thumbFile(f, w === 's') : null;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
       fs.createReadStream(t || file).pipe(res);
     } catch (e) { res.writeHead(502); res.end(); }
@@ -526,6 +526,21 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         return send(res, out.ok ? 200 : 400, out.ok ? out : { error: out.error }, req), true;
       }
       // последний подбор в чате и идёт ли сейчас новый
+      // ---- База: все квартиры из CRM — коротко для списка и карты, целиком — по одной ----
+      if (p === '/api/base' && req.method === 'GET') {
+        const v = String(crm.at || ''), b = baseOf(req);
+        if (new URL(req.url, 'http://x').searchParams.get('v') === v) return send(res, 200, { v, same: true }, req), true;
+        const items = crm.objects.map((o) => { const d = o.cd || {}; return { id: o.id, rooms: o.rooms || '', price: o.price || 0, area: d.totalArea || null, floor: d.floor ?? null, floors: d.floors ?? null,
+          addr: short(o.addr, 160), district: d.district || '', metro: short(o.metro, 60), lat: o.lat ?? null, lng: o.lng ?? null, src: o.src || 'crm', t: o.updated || o.created || null,
+          ph: o.photos && o.photos[0] ? photoUrl(b, o.photos[0]) + '&w=s' : '', n: (o.photos || []).length }; });
+        return send(res, 200, { v, items }, req), true;
+      }
+      const bo = p.match(/^\/api\/base\/(-?\d+)$/);
+      if (bo && req.method === 'GET') {
+        const o = crm.objects.find((x) => x.id === +bo[1]);
+        if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе' }, req), true;
+        return send(res, 200, { flat: card(o, baseOf(req)) }, req), true;
+      }
       const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
       if (pm && req.method === 'GET') {
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;

@@ -69,7 +69,7 @@ function thumb(buf, W = 1080, q = 78) {
   const { width: w, height: h } = img;
   if (!w || !h) return null;
   const o = exifOrientation(buf), k = Math.min(1, W / Math.max(w, h));
-  if (k >= 1 && buf.length < 250e3 && o < 2) return null;   // и так небольшое
+  if (k >= 1 && buf.length < (W < 600 ? 60e3 : 250e3) && o < 2) return null;   // и так небольшое
   const dw = Math.max(1, Math.round(w * k)), dh = Math.max(1, Math.round(h * k));
   const r = orient(k < 1 ? shrink(img.data, w, h, dw, dh) : Buffer.from(img.data), dw, dh, o);
   const out = Buffer.from(encode({ data: r.px, width: r.w, height: r.h }, q).data);
@@ -78,8 +78,8 @@ function thumb(buf, W = 1080, q = 78) {
 
 // ---------- отдельный поток ----------
 if (!isMainThread && parentPort) {
-  parentPort.on('message', ({ id, buf }) => {
-    let out = null; try { out = thumb(Buffer.from(buf)); } catch { out = null; }
+  parentPort.on('message', ({ id, buf, W, q }) => {
+    let out = null; try { out = thumb(Buffer.from(buf), W, q); } catch { out = null; }
     parentPort.postMessage({ id, out });
   });
 }
@@ -95,9 +95,9 @@ function worker() {
   return wk;
 }
 // очередь в одном потоке: фото сжимаются по одному, остальной сервер работает как обычно
-function thumbAsync(buf) {
+function thumbAsync(buf, W = 1080, q = 78) {
   if (!isJpeg(buf)) return Promise.resolve(null);
-  return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, buf }); });
+  return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, buf, W, q }); });
 }
 
 module.exports = { thumb, thumbAsync, isJpeg, exifOrientation };
