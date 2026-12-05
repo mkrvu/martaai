@@ -65,7 +65,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   // экранное время: страница открыта и видна — раз в минуту пинг, засчитываем не больше минуты между пингами (несколько вкладок не удваивают)
   const lastPing = new Map();
   const day = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);   // день по Москве
-  // дневной лимит токенов: у сотрудника свой (userTok) или общий (dayTok); 0 — без лимита. Обнуляется в 00:00 по Москве
+  // дневной лимит токенов: у сотрудника свой (userTok) или общий (dayTok); 0 — без лимита. Обнуляется в 23:00 по Москве
+  const tokDay = () => new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 10);   // «день» лимита начинается в 23:00 МСК
   if (!S.statBf) {
     for (const [uid, all] of Object.entries(db.picks || {})) for (const pk of Object.values(all)) {
       const ids = new Set(((pk.res && pk.res.ok && pk.res.items) || []).map((x) => x.id)); if (!ids.size) continue;
@@ -73,10 +74,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     }
     S.statBf = 1; save();
   }
-  const tokToday = (uid) => { const d = day(), x = db.aiDay[uid]; return x && x.d === d ? x : (db.aiDay[uid] = { d, t: 0 }); };
+  const tokToday = (uid) => { const d = tokDay(), x = db.aiDay[uid]; return x && x.d === d ? x : (db.aiDay[uid] = { d, t: 0 }); };
   const tokLimit = (uid) => { const v = S.userTok && S.userTok[uid]; return v != null ? +v : +S.dayTok || 0; };
-  const tokState = (uid) => { const lim = tokLimit(uid), used = tokToday(uid).t; return { used, limit: lim, over: !!lim && used >= lim, reset: Date.parse(day() + 'T00:00:00+03:00') + 864e5 }; };
-  const OVER_TEXT = 'Дневной лимит токенов исчерпан. Подбор снова заработает в 00:00 по Москве или после того, как администратор увеличит лимит';
+  const tokState = (uid) => { const lim = tokLimit(uid), used = tokToday(uid).t; return { used, limit: lim, over: !!lim && used >= lim, reset: Date.parse(tokDay() + 'T00:00:00+04:00') + 864e5 }; };
+  const OVER_TEXT = 'Дневной лимит токенов исчерпан. Подбор снова заработает в 23:00 по Москве или после того, как администратор увеличит лимит';
   const matcher = require('./match')({
     getSettings: () => ({ openaiKey: S.openaiKey, openaiBase: OPENAI_API, model: S.model || 'gpt-5.4-mini', geoApi: process.env.GEO_API || '',
       prompts: { loc: S.prompts.loc || crm.prompts.loc || null, comp: S.prompts.comp || crm.prompts.comp || null, flat: S.prompts.flat || crm.prompts.flat || null } }),
