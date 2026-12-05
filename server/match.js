@@ -342,8 +342,18 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
     const ll = ref || [pts.reduce((a, q2) => a + q2[0], 0) / pts.length, pts.reduce((a, q2) => a + q2[1], 0) / pts.length];
     return { boxes, pts, houses, ll, how: how.join(' · ') };
   }
+  // разбор требований клиента (места, состав, пожелания) зависит только от текста запроса и промпта —
+  // запоминаем его: Слежка проверяет новые квартиры по тем же требованиям и не платит за повторный разбор
+  const PARSE = new Map(), PARSE_TTL = 3 * 864e5;
+  async function aiParse(sys, user, schema, timeout) {
+    const k = sys + '\u0000' + JSON.stringify(user), hit = PARSE.get(k);
+    if (hit && Date.now() - hit.at < PARSE_TTL) return hit.r;
+    const r = await ai(sys, user, schema, timeout);
+    if (!r.error) { PARSE.delete(k); PARSE.set(k, { at: Date.now(), r }); if (PARSE.size > 1000) PARSE.delete(PARSE.keys().next().value); }
+    return r;
+  }
   async function placesOf(text, stations, pool = []) {
-    const r = await ai(PLACES_SYS, { запрос: text }, PLACES_SCHEMA, 30000);
+    const r = await aiParse(PLACES_SYS, { запрос: text }, PLACES_SCHEMA, 30000);
     if (r.error) return { error: r.error, list: [] };
     const list = [];
     for (const p of (r.out.places || []).slice(0, 10)) {
@@ -478,7 +488,7 @@ people — сколько всего человек будет жить (взр�
     dog: { type: 'boolean' }, cat: { type: 'boolean' },
     people: { type: ['integer', 'null'] }, kids: { type: 'boolean' }, kids_n: { type: ['integer', 'null'] }, pets: { type: 'boolean' }, pets_what: { type: 'string' }, who: { type: 'string' } } };
   async function whoOf(text) {
-    const r = await ai(WHO_SYS, { запрос: text }, WHO_SCHEMA, 30000);
+    const r = await aiParse(WHO_SYS, { запрос: text }, WHO_SCHEMA, 30000);
     if (r.error) return { error: r.error };
     const w = r.out, n = w.people != null && w.people > 0 && w.people < 30 ? w.people | 0 : null;
     // «бд» / «без детей», «бж» / «без животных» — у клиента их точно нет, что бы ни решил ИИ
@@ -573,7 +583,7 @@ other — другое важное о квартире (этаж, балкон,
     budget: { type: ['integer', 'null'] }, rooms: { type: 'array', items: { type: 'string' } }, repair: { type: 'string', enum: ['any', 'cosmetic', 'euro', 'design'] },
     need: { type: 'array', items: { type: 'string' } }, area_min: { type: ['integer', 'null'] }, other: { type: 'string' } } };
   async function wishOf(text) {
-    const r = await ai(WISH_SYS, { запрос: text }, WISH_SCHEMA, 30000);
+    const r = await aiParse(WISH_SYS, { запрос: text }, WISH_SCHEMA, 30000);
     if (r.error) return { error: r.error };
     const w = r.out;
     return { budget: w.budget > 1000 && w.budget < 5e6 ? w.budget | 0 : null, rooms: [...new Set((w.rooms || []).filter((x) => ladderOf(x) >= 0))],

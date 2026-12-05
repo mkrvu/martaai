@@ -215,12 +215,17 @@ button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .swt{width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.36);position:relative;flex:none;transition:background .2s;padding:0}.swt i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .2s}.swt.on{background:#34c759}.swt.on i{transform:translateX(20px)}.swt:disabled{opacity:.45}
 .ngrp{padding:0 14px}.nrow{display:flex;align-items:center;gap:12px;min-height:62px;padding:8px 0}.nrow+.nrow{border-top:.5px solid var(--sep,rgba(127,127,127,.25))}.ntx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ntx b{font-weight:500;font-size:16px}.ntx span{font-size:13px;color:var(--sub)}
 .nwhy{color:var(--sub);font-size:13px;margin:10px 6px 0;line-height:1.4}
-.trr{display:flex;gap:6px;align-items:center}.vwb{display:inline-flex;align-items:center;gap:5px}.vwb svg{flex:none}
-.pmapw{position:relative;flex:1;min-height:0;display:flex;margin:0 0 0}.pmap{flex:1;min-height:320px}.pmap.leaflet-container{background:#242426;font:inherit}html[data-theme=light] .pmap.leaflet-container{background:#e8e8ea}
-html:not([data-theme=light]) .pmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88)}.pmap .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45);color:#ccc}.pmap .leaflet-control-attribution a{color:#ddd}
-.mpin{background:none;border:0}.mpb{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:#7c5cf0;color:#fff;font:600 13px/1 -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.35)}.mpb::after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:inherit;border-top-color:#7c5cf0}
+.trr{display:flex;gap:6px;align-items:center;margin-left:auto;flex:none}
+.icb{width:34px;height:34px;border-radius:50%;background:#2c2c2e;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.icb.icon{background:#7c5cf0}html[data-theme=light] .icb{background:#e9e9ee;color:#000}html[data-theme=light] .icb.icon{background:#7c5cf0;color:#fff}
+.pkp .trow{flex-wrap:nowrap;gap:8px}.pkp .tabs{min-width:0;flex:0 1 auto;overflow:hidden}.pkp .tabs button{padding:0 10px}
+.sortm{position:absolute;z-index:900;background:#2c2c2e;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.45);overflow:hidden;min-width:190px}.sortm button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 14px;font-size:15px;color:inherit;text-align:left}.sortm button+button{border-top:.5px solid var(--sep)}.sortm b{color:#a98bff}html[data-theme=light] .sortm{background:#fff}
+@media (max-width:759px){.panel.pkp,.panel.pkp.tall{left:0;top:0;transform:none;width:100%;height:100%;max-height:none;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);animation:none}}.vwb{display:inline-flex;align-items:center;gap:5px}.vwb svg{flex:none}
+.pmapw{position:relative;flex:1;min-height:0;display:flex;margin:0 0 0}.pmap{flex:1;min-height:320px}.pmap .leaflet-control-zoom{border:0;box-shadow:0 2px 8px rgba(0,0,0,.3)}.pmap .leaflet-control-zoom a{background:#2c2c2e;color:#fff;border-color:#3a3a3c}.pmap.leaflet-container{background:#242426;font:inherit}html[data-theme=light] .pmap.leaflet-container{background:#e8e8ea}
+.pmap .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45);color:#ccc}.pmap .leaflet-control-attribution a{color:#ddd}
+.mpin{background:none;border:0}.mpb{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--mc,#7c5cf0);cursor:pointer;color:#fff;font:600 13px/1 -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.35)}.mpb::after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--mc,#7c5cf0)}
 .mpb i{font-style:normal;font-weight:500;font-size:11px;opacity:.8}.mpb.snt{background:#2f9e57}.mpb.snt::after{border-top-color:#2f9e57}.mpb.rjd{background:#636366}.mpb.rjd::after{border-top-color:#636366}.leaflet-marker-icon:has(.mpb.mpsel){z-index:100000!important}.mpb.mpsel{background:#fff;color:#000;z-index:5}.mpb.mpsel::after{border-top-color:#fff}
-.pmcard{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;background:var(--panel,#1c1c1e);border-radius:14px;padding:8px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 22px rgba(0,0,0,.4)}.pmcard[hidden]{display:none}
+.pmcard{position:absolute;left:8px;right:8px;bottom:8px;z-index:800;max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain;background:var(--panel,#1c1c1e);border-radius:16px;padding:2px 12px 0;box-shadow:0 8px 28px rgba(0,0,0,.5)}.pmcard .pc{border-bottom:0;margin:0}
+.pmx{position:sticky;top:8px;float:right;z-index:3;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:14px;margin:8px -4px -38px 0;display:flex;align-items:center;justify-content:center}.pmcard[hidden]{display:none}
 .pmcard img,.pmcard .mpn{width:76px;height:76px;border-radius:10px;object-fit:cover;flex:none;background:rgba(127,127,127,.25)}.mpt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}.mpt b{font-size:15px}.mpt span{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mpt .mpp{color:inherit;font-weight:600}.mpp em{font-style:normal;color:#a98bff;margin-left:6px}.mpt .mps{color:#a98bff}
 .mpo{flex:none;background:#7c5cf0;color:#fff;border-radius:10px;padding:9px 12px;font-weight:600;font-size:14px}
 .mpmiss{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:500;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:5px 10px;border-radius:10px;white-space:nowrap}
@@ -414,7 +419,7 @@ function kitchen(seed){const[w,w2,f,so,ac]=PAL[(seed+2)%6],cab=['#f4f1ec','#3f4a
 function bath(seed){const[w,w2,f,so,ac]=PAL[(seed+4)%6],tile=['#dfe9ee','#ece6dd','#e4e4e4','#d9e4dc','#efe8ef','#e7e1d5'][seed%6];return`<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><rect width="320" height="200" fill="${tile}"/><g stroke="#fff" stroke-width="1.5" opacity=".9">${[1,2,3,4,5,6,7,8,9].map(i=>`<line x1="${i*34}" y1="0" x2="${i*34}" y2="200"/>`).join('')}${[1,2,3,4,5].map(i=>`<line x1="0" y1="${i*34}" x2="320" y2="${i*34}"/>`).join('')}</g><rect y="168" width="320" height="32" fill="${f}" opacity=".7"/><rect x="20" y="118" width="170" height="52" rx="14" fill="#fff"/><rect x="26" y="122" width="158" height="10" rx="5" fill="#e9eef1"/><rect x="40" y="70" width="4" height="50" fill="#b9c0c6"/><circle cx="42" cy="68" r="7" fill="#b9c0c6"/><rect x="226" y="40" width="58" height="66" rx="29" fill="#cfe2ec" stroke="#fff" stroke-width="4"/><rect x="220" y="114" width="70" height="14" rx="5" fill="#fff"/><rect x="234" y="128" width="42" height="40" fill="${so}"/><rect x="252" y="106" width="4" height="10" fill="#b9c0c6"/><rect x="200" y="150" width="12" height="18" rx="3" fill="${ac}"/></svg>`}
 function photosOf(l){const a=[room(l.seed),kitchen(l.seed),room(l.seed+3)];if(l.rooms>=2)a.push(room(l.seed+1));if(l.rooms>=3)a.push(room(l.seed+5));a.push(bath(l.seed));return a}
 const PETS={all:'можно с животными',cat:'можно с котом',none:'без животных'};
-const ICON={map:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>`,list:`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>`,dbl:`<svg width="17" height="11" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L11 2.5"/><path d="M7.5 9.7l.8.6L15.5 2.5"/></svg>`,one:`<svg width="12" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L11 2.5"/></svg>`,pin:`<svg width="15" height="15" viewBox="0 0 24 24" fill="#5a5a5e"><path d="M15 3l6 6-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z"/></svg>`};
+const ICON={sort:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>`,map:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>`,list:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>`,dbl:`<svg width="17" height="11" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L11 2.5"/><path d="M7.5 9.7l.8.6L15.5 2.5"/></svg>`,one:`<svg width="12" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L11 2.5"/></svg>`,pin:`<svg width="15" height="15" viewBox="0 0 24 24" fill="#5a5a5e"><path d="M15 3l6 6-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z"/></svg>`};
 
 /* ============ demo CRM: 1000 listings ============ */
 const D={'Вахитовский':{k:1.18,m:[['Кремлёвская',['Баумана','Пушкина','Островского']],['Площадь Тукая',['Достоевского','Гоголя']],['Суконная слобода',['Нурсултана Назарбаева','Спартаковская']]],n:['Приволжский','Советский','Ново-Савиновский','Московский']},
@@ -565,7 +570,7 @@ function openChat(id){
  const w=$('#wrap');for(const m of c.msgs)w.insertAdjacentHTML('beforeend',mHTML(c,m));
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.style.scrollBehavior='auto';ms.scrollTop=ms.scrollHeight;ms.style.scrollBehavior='';
- if(c.real){$('#clip')?.remove();realInit(c)}
+ if(c.real){realInit(c)}
  bindInput(c);renderList();
  c.nudged=true;qbar();
 }
@@ -667,11 +672,24 @@ async function recStop(send){const R=REC;if(!R)return;REC=null;clearInterval(R.t
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Ошибка '+r.status);
   if(j.msg){m.sid=j.msg.id;c.sids.add(j.msg.id)}m.st=2;upd(c.id,m)}
  catch(er){toast(er.message||'Голосовое не отправилось');await removeMsg(c.id,m)}}
+/* ============ скрепка: фото, видео, файлы клиенту ============ */
+function toJpeg(f){return new Promise(ok=>{const img=new Image();img.onload=()=>{const k=Math.min(1,2560/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(img.src);cv.toBlob(b=>ok(b?{blob:b,type:'image/jpeg',name:(f.name||'photo').replace(/\.[^.]+$/,'')+'.jpg'}:null),'image/jpeg',.9)};img.onerror=()=>{URL.revokeObjectURL(img.src);ok(null)};img.src=URL.createObjectURL(f)})}
+async function sendFileReal(c,f){if(!SES||API==null){toast('Нужно войти');return}
+ if(f.size>50*1048576){toast(`«${f.name}» больше 50 МБ — Telegram не даёт ботам отправлять такие файлы`);return}
+ let up={blob:f,type:f.type||'application/octet-stream',name:f.name||'file'};
+ if(/^image\//.test(f.type)&&!/gif|svg/.test(f.type)){const j=await toJpeg(f);if(j)up=j}
+ const key=Math.random().toString(36).slice(2,12),src=URL.createObjectURL(up.blob);
+ const m=push(c.id,msg(/^image\/jpeg$/.test(up.type)?{t:'out',img:src,st:1,key,text:''}:/^video\/mp4$/.test(up.type)?{t:'out',med:'video',src,st:1,key,text:''}:{t:'out',text:'📎 '+up.name,st:1,key}));
+ try{const r=await fetch(API+'/api/chats/'+c.tid+'/file?name='+encodeURIComponent(up.name)+'&key='+key,{method:'POST',headers:{authorization:'Bearer '+SES.token,'content-type':up.type},body:up.blob});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Ошибка '+r.status);
+  if(j.msg){m.sid=j.msg.id;c.sids.add(j.msg.id);m.ts=j.msg.d}m.st=2;upd(c.id,m)}
+ catch(er){toast(er.message||'Файл не отправился');await removeMsg(c.id,m)}}
 /* ============ input ============ */
 function bindInput(c){
  const inp=$('#inp'),sw=$('#sendWrap');
  if(!c.marta)$('#cap').onclick=()=>clientProfile(c);
- if($('#clip')){$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=e=>{for(const f of e.target.files){if(!f.type.startsWith('image/'))continue;const img=new Image();
+ if($('#clip')&&c.real){$('#clipF').accept='';$('#clip').title=$('#clip').ariaLabel='Прикрепить фото, видео или файл';$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await sendFileReal(c,f)}}
+ else if($('#clip')){$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=e=>{for(const f of e.target.files){if(!f.type.startsWith('image/'))continue;const img=new Image();
   img.onload=()=>{const k=Math.min(1,1100/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(img.src);
    const m=push(c.id,msg({t:'img',src:cv.toDataURL('image/jpeg',.85),st:1}));setTimeout(()=>{m.st=2;upd(c.id,m)},900)};img.src=URL.createObjectURL(f)}e.target.value=''}}
  const draw=()=>{sw.innerHTML=inp.value.trim()?`<button class="send ${mode?'m':''}" id="send" aria-label="Отправить"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M5 11l7-7 7 7"/></svg></button>`:`<${c.real&&!mode?'button type="button" id="mic" aria-label="Записать голосовое" title="Записать голосовое"':'span'} class="ib"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></${c.real&&!mode?'button':'span'}>`};
@@ -982,21 +1000,25 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
  const head=`<div class="mlim" style="margin:0 0 8px">${esc(m.text)}</div>${m.places&&m.places.length?`<div class="mplc">${m.places.filter(p=>p.role!=='other').map(p=>`<span class="${p.ok?'':'bad'}">${p.role==='exclude'?'кроме ':''}${esc(p.label||p.name)}${p.ok?'':' — не найдено'}</span>`).join('')}</div>`:''}`;
  const draw=()=>{const nw=items.filter(x=>c?snap.has(x.id):true),nwOpen=nw.filter(x=>!rSt(c,x.id)).length,hs=c?items.filter(x=>rSt(c,x.id)).sort((a,b)=>dAt(b.id)-dAt(a.id)):[];
   const f=sort==='pct'?(a,b)=>b.score-a.score:(a,b)=>fAt(b)-fAt(a);const list=tab==='new'?nw.slice().sort(f):hs;
-  return`${c?`<div class="trow"><div class="tabs" role="tablist" aria-label="Раздел"><button data-t="new" role="tab" aria-selected="${tab==='new'}" class="${tab==='new'?'sel':''}">Новое${nwOpen?'<span class="tcn">'+nwOpen+'</span>':''}</button><button data-t="hist" role="tab" aria-selected="${tab==='hist'}" class="${tab==='hist'?'sel':''}">История${hs.length?'<span class="tcn">'+hs.length+'</span>':''}</button></div><span class="trr">${view==='list'&&tab==='new'&&nw.length>1?`<button class="sortb" data-sort aria-label="Сортировка">${sort==='pct'?'По совпадению':'По дате'}</button>`:''}${list.length?`<button class="sortb vwb" data-view aria-label="${view==='map'?'Показать списком':'Показать на карте'}">${view==='map'?ICON.list:ICON.map}${view==='map'?'Список':'Карта'}</button>`:''}</span></div>`:`${list.length?`<div class="trow"><span></span><span class="trr"><button class="sortb vwb" data-view>${view==='map'?ICON.list+'Список':ICON.map+'Карта'}</button></span></div>`:''}`}${view==='map'&&list.length?`<div class="pmapw"><div class="pmap" id="pmap"></div><div class="pmcard" id="pmcard" hidden></div></div>`:''}<div class="bd" ${view==='map'&&list.length?'hidden':''}>${tab==='new'?head:''}${list.length?list.map(x=>realCard(x,c,rSt(c,x.id),tab==='hist')).join(''):`<div class="empty" style="padding:30px 0">${tab==='new'?(items.length?'Новых квартир нет — всё отправлено или отклонено. Запустите поиск ещё раз, чтобы Марта добавила новые':'Ничего не подошло больше чем на 50%. Попробуйте смягчить требования'):'Пока ничего не отправлено и не отклонено'}</div>`}</div>`};
+  return`${c?`<div class="trow"><div class="tabs" role="tablist" aria-label="Раздел"><button data-t="new" role="tab" aria-selected="${tab==='new'}" class="${tab==='new'?'sel':''}">Новое${nwOpen?'<span class="tcn">'+nwOpen+'</span>':''}</button><button data-t="hist" role="tab" aria-selected="${tab==='hist'}" class="${tab==='hist'?'sel':''}">История${hs.length?'<span class="tcn">'+hs.length+'</span>':''}</button></div><span class="trr">${view==='list'&&tab==='new'&&nw.length>1?`<button class="icb" data-sortm aria-label="Сортировка: ${sort==='pct'?'по совпадению':'по дате'}" title="Сортировка">${ICON.sort}</button>`:''}${list.length?`<button class="icb ${view==='map'?'icon':''}" data-view aria-label="${view==='map'?'Показать списком':'Показать на карте'}" title="${view==='map'?'Списком':'На карте'}">${view==='map'?ICON.list:ICON.map}</button>`:''}</span></div>`:`${list.length?`<div class="trow"><span></span><span class="trr"><button class="icb" data-view aria-label="${view==='map'?'Показать списком':'Показать на карте'}">${view==='map'?ICON.list:ICON.map}</button></span></div>`:''}`}${view==='map'&&list.length?`<div class="pmapw"><div class="pmap" id="pmap"></div><div class="pmcard" id="pmcard" hidden></div></div>`:''}<div class="bd" ${view==='map'&&list.length?'hidden':''}>${tab==='new'?head:''}${list.length?list.map(x=>realCard(x,c,rSt(c,x.id),tab==='hist')).join(''):`<div class="empty" style="padding:30px 0">${tab==='new'?(items.length?'Новых квартир нет — всё отправлено или отклонено. Запустите поиск ещё раз, чтобы Марта добавила новые':'Ничего не подошло больше чем на 50%. Попробуйте смягчить требования'):'Пока ничего не отправлено и не отклонено'}</div>`}</div>`};
  const curList=()=>{const nw=items.filter(x=>c?snap.has(x.id):true);return tab==='new'?nw:(c?items.filter(x=>rSt(c,x.id)):[])};
- const mapUp=P=>{if(view==='map'&&P.querySelector('#pmap'))pickMap(P,curList(),c,id=>{view='list';P.querySelector('.inner').innerHTML=draw();galSync(P);const el=P.querySelector(`.pc[data-pid="${id}"]`);if(el){el.scrollIntoView({block:'start'});el.classList.add('pcfl');setTimeout(()=>el.classList.remove('pcfl'),1600)}})};
- const redraw=P=>{const b=P.querySelector('.bd'),sc=b?b.scrollTop:0;P.querySelector('.inner').innerHTML=draw();galSync(P);mapUp(P);const b2=P.querySelector('.bd');if(b2)b2.scrollTop=sc};
+ let mv=st0.mv||null;
+ const mapUp=P=>{if(view==='map'&&P.querySelector('#pmap'))pickMap(P,curList(),c,{keep:mv,sel:st0.msel,onMove:v=>{mv=v}})};
+ const redraw=P=>{if(view==='map'&&P._mapRefresh&&P.querySelector('#pmap')){P._mapRefresh();qbar();return}const b=P.querySelector('.bd'),sc=b?b.scrollTop:0;P.querySelector('.inner').innerHTML=draw();galSync(P);mapUp(P);const b2=P.querySelector('.bd');if(b2)b2.scrollTop=sc};
  panel(c?'Подборка<small class="pst">'+esc(c.name)+'</small>':'Подборка',draw(),async(e,root)=>{
   const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;root.querySelector('.inner').innerHTML=draw();galSync(root);mapUp(root);return}
   if(e.target.closest('[data-view]')){view=view==='map'?'list':'map';root.querySelector('.inner').innerHTML=draw();galSync(root);mapUp(root);return}
-  if(e.target.closest('[data-sort]')){sort=sort==='pct'?'date':'pct';root.querySelector('.inner').innerHTML=draw();galSync(root);return}
+  const sv=e.target.closest('[data-sortv]');if(sv){sort=sv.dataset.sortv;root.querySelector('.sortm')?.remove();root.querySelector('.inner').innerHTML=draw();galSync(root);return}
+  const smb=e.target.closest('[data-sortm]');if(smb){const old=root.querySelector('.sortm');if(old){old.remove();return}const rc=smb.getBoundingClientRect(),pr=root.getBoundingClientRect();
+   root.insertAdjacentHTML('beforeend',`<div class="sortm" role="menu" style="top:${rc.bottom-pr.top+6}px;right:${pr.right-rc.right}px">${[['pct','По совпадению'],['date','По дате']].map(o=>`<button role="menuitemradio" aria-checked="${sort===o[0]}" data-sortv="${o[0]}"><span>${o[1]}</span>${sort===o[0]?'<b>✓</b>':''}</button>`).join('')}</div>`);return}
+  root.querySelector('.sortm')?.remove();
   const ex=e.target.closest('[data-exp]');if(ex){const sp=ex.closest('.pc').querySelector('.spec'),on=sp.hidden;sp.hidden=!on;ex.setAttribute('aria-label',on?'Свернуть характеристики':'Развернуть характеристики');ex.setAttribute('aria-expanded',on);return}
-  const rj=e.target.closest('[data-lrej]');if(rj&&c){const sc=root.querySelector('.bd').scrollTop;realReject(c,+rj.dataset.lrej,()=>{realResults(c,m,{tab,sort,seen:seen0,snap,view});const b=$('#layer .panel .bd');if(b)b.scrollTop=sc});return}
+  const rj=e.target.closest('[data-lrej]');if(rj&&c){const sc=root.querySelector('.bd').scrollTop;realReject(c,+rj.dataset.lrej,()=>{realResults(c,m,{tab,sort,seen:seen0,snap,view,mv});const b=$('#layer .panel .bd');if(b)b.scrollTop=sc});return}
   const sb=e.target.closest('[data-lsend]');if(sb&&c){const id=+sb.dataset.lsend;sb.disabled=true;sb.textContent='Ставлю в очередь…';
    try{const j=await api('/api/chats/'+c.tid+'/listing',{body:{id}});const was=c.q&&(c.q.items.length||c.q.sending);c.q=j.queue;c.dec=c.dec||{};c.dec[id]={s:'q',at:Date.now()};
     toast(was?'В очереди: квартиры уходят по одной раз в 25–65 сек, квартира в истории':'Отправляю клиенту, квартира в истории');redraw(root);qbar();hmBadge()}
    catch(er){sb.disabled=false;sb.textContent='Отправить';toast(mErrText(er))}}});
- const P=$('#layer .panel');P.classList.add('tall');galSync(P);
+ const P=$('#layer .panel');P.classList.add('tall','pkp');galSync(P);mapUp(P);
  if(c){P.dataset.real='1';P._redraw=()=>redraw(P);
   c.seen=Date.now();api('/api/chats/'+c.tid+'/pick/seen',{body:{}}).catch(()=>{});hmBadge()}}
 // просмотр фото из переписки
@@ -1015,24 +1037,35 @@ function leafletLoad(){if(window.L&&window.L.map)return Promise.resolve();if(LFP
   const sc=document.createElement('script');sc.src=base+'leaflet.js';sc.onload=()=>window.L&&window.L.map?ok():no();sc.onerror=no;document.head.appendChild(sc)});
  LFP=one('vendor/leaflet/').catch(()=>one('https://unpkg.com/leaflet@1.9.4/dist/')).catch(e=>{LFP=null;throw e});return LFP}
 const kRub=p=>p>=1000?(Math.round(p/100)/10).toString().replace('.',',')+' т':String(p||'');
-async function pickMap(P,list,c,toList){const box=P.querySelector('#pmap'),cardEl=P.querySelector('#pmcard');if(!box)return;
+// цвет метки как в CRM: чем выше совпадение, тем насыщеннее (50% — приглушённый, 100% — яркий фиолетовый)
+const mCol=sc=>{const t=Math.max(0,Math.min(1,((+sc||0)-50)/50)),a=[150,142,172],b=[118,72,255];return'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'};
+async function pickMap(P,list,c,o={}){const box=P.querySelector('#pmap'),cardEl=P.querySelector('#pmcard');if(!box)return;
  const pts=list.filter(x=>x.flat&&Number.isFinite(+x.flat.lat)&&Number.isFinite(+x.flat.lng)&&+x.flat.lat);
  try{await leafletLoad()}catch(e){box.innerHTML='<div class="empty" style="padding:40px 16px">Карта не загрузилась. Проверьте интернет и откройте ещё раз</div>';return}
- if(!box.isConnected)return;
- const LF=window.L,map=LF.map(box,{zoomControl:true,attributionControl:true,tap:true});box._map=map;map.attributionControl.setPrefix(false);let sel=null;
- LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
- const mk=[];
- for(const x of pts){const f=x.flat,st=c?rSt(c,x.id):null,cls=st==='sent'||st==='q'?'snt':st==='rej'?'rjd':'';
-  const m=LF.marker([+f.lat,+f.lng],{icon:LF.divIcon({className:'mpin',html:`<span class="mpb ${cls}">${kRub(f.price)}<i>${x.score}%</i></span>`,iconSize:null,iconAnchor:[0,0]}),title:f.addr||''}).addTo(map);
-  m.on('click',()=>{P.querySelectorAll('.mpb.mpsel').forEach(e=>e.classList.remove('mpsel'));if(sel)sel.setZIndexOffset(0);sel=m;m.setZIndexOffset(1000);m.getElement()?.querySelector('.mpb')?.classList.add('mpsel');map.panInside(m.getLatLng(),{paddingTopLeft:[40,60],paddingBottomRight:[40,130]});
-   const ph=(f.photos||[])[0];cardEl.hidden=false;
-   cardEl.innerHTML=`${ph?`<img src="${esc(ph)}" alt="">`:'<span class="mpn"></span>'}<div class="mpt"><b>${esc(f.rooms||'')}${f.area?', '+f.area+' м²':''}</b><span>${esc(f.addr||'')}</span><span class="mpp">${(+f.price||0).toLocaleString('ru-RU')} ₽ / мес<em>${x.score}%</em></span>${st?`<span class="mps">${st==='rej'?'Отклонена':st==='q'?'Отправляется':'Отправлена'}</span>`:''}</div><button class="mpo" type="button" data-mpo="${x.id}">Подробнее</button>`;
-   cardEl.querySelector('[data-mpo]').onclick=()=>toList(x.id)});
-  mk.push(m)}
- map.on('click',()=>{cardEl.hidden=true;P.querySelectorAll('.mpb.mpsel').forEach(e=>e.classList.remove('mpsel'))});
- if(mk.length){const g=LF.featureGroup(mk);map.fitBounds(g.getBounds(),{maxZoom:15,paddingTopLeft:[50,60],paddingBottomRight:[50,40]})}else map.setView([55.7963,49.1088],12);
+ if(!box.isConnected||box._map)return;
+ const LF=window.L,map=LF.map(box,{zoomControl:false,attributionControl:false,tap:true});box._map=map;
+ LF.control.attribution({prefix:false,position:'bottomright'}).addTo(map);
+ // detectRetina: на телефонах с плотным экраном — плитки следующего уровня, карта чёткая (как в CRM)
+ LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,detectRetina:true,attribution:'© участники OpenStreetMap',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
+ let sel=null;const mk=new Map();
+ const stOf=x=>c?rSt(c,x.id):null;
+ const pin=x=>{const f=x.flat,st=stOf(x),cls=st==='sent'||st==='q'?'snt':st==='rej'?'rjd':'',on=sel===x.id;
+  return LF.divIcon({className:'mpin',html:`<span class="mpb ${cls} ${on?'mpsel':''}" style="--mc:${mCol(x.score)}">${kRub(f.price)}<i>${x.score}%</i></span>`,iconSize:null,iconAnchor:[0,0]})};
+ const zi=x=>(sel===x.id?100000:0)+(stOf(x)==='rej'?0:1000)+x.score;
+ const close=()=>{sel=null;cardEl.hidden=true;cardEl.innerHTML='';P.classList.remove('pvon');for(const x of pts){const m=mk.get(x.id);m.setIcon(pin(x));m.setZIndexOffset(zi(x))}};
+ const show=id=>{const x=pts.find(y=>y.id===id);if(!x)return;const prev=sel;sel=id;
+  for(const y of pts)if(y.id===id||y.id===prev){const m=mk.get(y.id);m.setIcon(pin(y));m.setZIndexOffset(zi(y))}
+  cardEl.hidden=false;P.classList.add('pvon');cardEl.innerHTML=`<button class="pmx" type="button" aria-label="Закрыть карточку">✕</button>${realCard(x,c,stOf(x),false)}`;galSync(cardEl);cardEl.scrollTop=0;
+  cardEl.querySelector('.pmx').onclick=close;
+  const ll=mk.get(id).getLatLng(),h=box.clientHeight;map.panInside(ll,{paddingTopLeft:[40,50],paddingBottomRight:[40,Math.min(h-90,cardEl.offsetHeight+40)]})};
+ for(const x of pts){const m=LF.marker([+x.flat.lat,+x.flat.lng],{icon:pin(x),title:x.flat.addr||'',zIndexOffset:zi(x)}).addTo(map);m.on('click',ev=>{LF.DomEvent.stopPropagation(ev);show(x.id)});mk.set(x.id,m)}
+ map.on('click',close);map.on('moveend',()=>o.onMove&&o.onMove({c:map.getCenter(),z:map.getZoom()}));
+ LF.control.zoom({position:'topleft'}).addTo(map);
+ if(o.keep)map.setView(o.keep.c,o.keep.z);else if(mk.size)map.fitBounds(LF.featureGroup([...mk.values()]).getBounds(),{maxZoom:15,paddingTopLeft:[50,60],paddingBottomRight:[50,40]});else map.setView([55.7963,49.1088],12);
+ // после «Отправить» — метка зелёная, карточка обновлена; карта остаётся на месте
+ P._mapRefresh=()=>{for(const x of pts){const m=mk.get(x.id);m.setIcon(pin(x));m.setZIndexOffset(zi(x))}if(sel!=null){const x=pts.find(y=>y.id===sel),sc=cardEl.scrollTop;cardEl.innerHTML=`<button class="pmx" type="button" aria-label="Закрыть карточку">✕</button>${realCard(x,c,stOf(x),false)}`;galSync(cardEl);cardEl.scrollTop=sc;cardEl.querySelector('.pmx').onclick=close}};
  const miss=list.length-pts.length;if(miss){const n=document.createElement('div');n.className='mpmiss';n.textContent=`Без точки на карте: ${miss} ${plural(miss,'квартира','квартиры','квартир')}`;box.parentNode.appendChild(n)}
- setTimeout(()=>map.invalidateSize(),60)}
+ setTimeout(()=>{map.invalidateSize();if(o.sel!=null&&mk.has(o.sel))show(o.sel)},60)}
 /* ============ client profile ============ */
 function clientProfile(c){
  const dateOf=m=>{let d='';for(const x of c.msgs){if(x.t==='date')d=x.text;if(x===m)return d}return d};

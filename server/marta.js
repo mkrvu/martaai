@@ -369,7 +369,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   // голосовое от риелтора: из браузера приходит WebM/Opus (Chrome, Firefox) или MP4 (Safari)
   const rawBody = (req, max) => new Promise((ok, bad) => { const parts = []; let n = 0;
-    req.on('data', (d) => { n += d.length; if (n > max) { bad(new Error('слишком длинное голосовое')); req.destroy(); } else parts.push(d); });
+    req.on('data', (d) => { n += d.length; if (n > max) { bad(new Error('слишком большой файл')); req.destroy(); } else parts.push(d); });
     req.on('end', () => ok(Buffer.concat(parts))); req.on('error', bad); });
   async function sendVoice(uid, chatId, buf, type, du, key) {
     const ch = (db.chats[uid] || {})[chatId]; if (!ch) throw new Error('Чат не найден');
@@ -380,6 +380,18 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     else throw new Error('Неизвестный формат записи');
     const m = await tgForm('sendVoice', { business_connection_id: ch.conn, chat_id: String(ch.id), voice: 'attach://v', ...(dur ? { duration: String(Math.round(dur)) } : {}) }, { v: file });
     if (!m || !m.message_id) throw new Error('Telegram не принял голосовое');
+    const x = storeMsg ? storeMsg(ch, m, true, key) : null; bump && bump(uid); save();
+    return x;
+  }
+
+  // файл от риелтора: фото — как фото, видео mp4 — как видео, остальное — документом (лимит Telegram для ботов — 50 МБ)
+  async function sendFile(uid, chatId, buf, type, name, key) {
+    const ch = (db.chats[uid] || {})[chatId]; if (!ch) throw new Error('Чат не найден');
+    const nm = String(name || 'file').replace(/[\r\n"\\/]/g, '_').slice(0, 120) || 'file';
+    const isPh = /^image\/(jpeg|png|webp)$/.test(type) && buf.length <= 10 * 1024 * 1024, isVid = /^video\/mp4$/.test(type);
+    const [method, field] = isPh ? ['sendPhoto', 'photo'] : isVid ? ['sendVideo', 'video'] : ['sendDocument', 'document'];
+    const m = await tgForm(method, { business_connection_id: ch.conn, chat_id: String(ch.id), [field]: 'attach://f', ...(isVid ? { supports_streaming: 'true' } : {}) }, { f: { buf, type: type || 'application/octet-stream', name: nm } });
+    if (!m || !m.message_id) throw new Error('Telegram не принял файл');
     const x = storeMsg ? storeMsg(ch, m, true, key) : null; bump && bump(uid); save();
     return x;
   }
@@ -447,6 +459,19 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const x = await sendVoice(a.user.id, vm[1], buf, String(req.headers['content-type'] || ''), +u.searchParams.get('du') || 0, String(u.searchParams.get('key') || '').slice(0, 40));
           return send(res, 200, { msg: x && { ...x, f: undefined, u: mediaPath(a.user.id, vm[1], x.id, x.k) } }, req), true;
         } catch (e) { return send(res, 400, { error: 'Голосовое не отправилось: ' + e.message }, req), true; }
+      }
+      const fl = p.match(/^\/api\/chats\/(-?\d+)\/file$/);
+      if (fl && req.method === 'POST') {
+        const ch = (db.chats[a.user.id] || {})[fl[1]], conn = ch && db.connections[ch.conn];
+        if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
+        const u = new URL(req.url, 'http://x');
+        try {
+          const buf = await rawBody(req, 50 * 1024 * 1024);
+          if (!buf.length) return send(res, 400, { error: 'Файл пустой' }, req), true;
+          const x = await sendFile(a.user.id, fl[1], buf, String(req.headers['content-type'] || '').split(';')[0].trim(), String(u.searchParams.get('name') || ''), String(u.searchParams.get('key') || '').slice(0, 40));
+          return send(res, 200, { msg: x && { ...x, f: undefined, u: x.f ? mediaPath(a.user.id, fl[1], x.id, x.k, x.mt) : undefined } }, req), true;
+        } catch (e) { return send(res, /слишком/.test(e.message) ? 413 : 400, { error: /слишком/.test(e.message) ? 'Файл больше 50 МБ — Telegram не даёт ботам отправлять такие' : 'Файл не отправился: ' + e.message }, req), true; }
       }
       // комментарий Марте (клиент его не видит) и слежение за новыми квартирами
       const cn = p.match(/^\/api\/chats\/(-?\d+)\/(note|watch)$/);
