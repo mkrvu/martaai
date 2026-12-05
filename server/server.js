@@ -37,6 +37,7 @@ if (process.env.BOT_TOKEN && !db.settings.botToken) { db.settings.botToken = pro
 if (process.env.ADMIN && !db.settings.admins) { db.settings.admins = process.env.ADMIN.split(',').map(norm).filter(Boolean); save(); }
 db.settings.admins = db.settings.admins || [];
 db.chats = db.chats || {}; db.cver = db.cver || {};
+let MARTA = null; // ИИ-подбор и квартиры из CRM — см. marta.js (подключается ниже, когда объявлены tg/send/body)
 
 /* ---------- сессии ---------- */
 function newSession(uid) {
@@ -252,7 +253,7 @@ function serveStatic(req, res) {
   });
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   // короткие адреса скриптов туннеля, чтобы набрать руками: curl -L <домен>/o | bash
@@ -261,6 +262,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     return res.end(sh);
   }
+  if (MARTA && await MARTA.handlePublic(req, res, p)) return;
   if (!p.startsWith('/api/')) return serveStatic(req, res);
   if (req.method === 'OPTIONS') {
     const o = req.headers.origin;
@@ -268,7 +270,7 @@ http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, openai: aiState.ok ? 'доступен' : aiState.ok === false ? 'не работает: ' + aiState.error : 'проверяю', tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
+    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, crm: MARTA ? MARTA.crmState() : null, openai: aiState.ok ? 'доступен' : aiState.ok === false ? 'не работает: ' + aiState.error : 'проверяю', tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
 
     // ---- вход через бота ----
     if (p === '/api/auth/start' && req.method === 'POST') {
@@ -293,6 +295,7 @@ http.createServer(async (req, res) => {
 
     if (p === '/api/logout' && req.method === 'POST') { delete db.sessions[a.token]; save(); return send(res, 200, { ok: true }, req); }
     if (p === '/api/me') return send(res, 200, meOf(a.user), req);
+    if (MARTA && await MARTA.handle(req, res, p, a)) return;
 
     // ---- чаты риэлтора ----
     if (p === '/api/chats') {
@@ -360,4 +363,6 @@ http.createServer(async (req, res) => {
     console.error(e);
     return send(res, 500, { error: 'Ошибка сервера' }, req);
   }
-}).listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); checkAI(); });
+});
+try { MARTA = require('./marta')({ db, save, DATA_DIR, OPENAI_API, tg, send, body, storeMsg, bump }); } catch (e) { console.error('Марта (подбор) не запустилась:', e.message); }
+server.listen(PORT, '127.0.0.1', () => { console.log('Марта слушает 127.0.0.1:' + PORT); startBot(); checkAI(); });
