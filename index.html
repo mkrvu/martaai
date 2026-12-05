@@ -777,8 +777,11 @@ function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c
  const sec=c.real?(Q.sending?0:Math.max(0,Math.ceil((Q.next-Date.now())/1000))):Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=qn;
  if(c.real&&Q.paused){const ph=`<div class="qbar err"><span class="qi">⚠️</span><div class="qt" data-q="open" role="button" tabindex="0" title="${esc(Q.error||'')}">Отправка остановлена: квартира дошла не целиком</div><button data-q="retry" title="Дослать недостающее и продолжить">Дослать</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;if(el.dataset.p!=='1'||!el.firstChild){el.innerHTML=ph;el.dataset.p='1'}return}
  if(el.dataset.p==='1'){el.innerHTML='';el.dataset.p=''}
- const html=`<div class="qbar"><span class="qi">🕓</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">Очередь ${n}, следующая через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</div><button data-q="now" title="Отправить следующую сейчас">Сейчас</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;
- if(!el.firstChild){el.innerHTML=html}else{el.querySelector('.qt').innerHTML=html.match(/<div class="qt"[^>]*>([\s\S]*?)<\/div><button/)[1]}}
+ const snd=c.real&&Q.sending,rest=c.real?Q.items.length:n,mode=snd?(rest?'s2':'s1'):'w';
+ const txt=snd?(rest?`Отправляю квартиру, в очереди ещё ${rest}`:'Отправляю квартиру клиенту…'):`Очередь ${n}, следующая через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+ const html=`<div class="qbar"><span class="qi">${snd?'📤':'🕓'}</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать подборку">${txt}</div>${mode==='w'?'<button data-q="now" title="Отправить следующую сейчас">Сейчас</button>':''}${mode!=='s1'?'<button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button>':''}</div>`;
+ if(el.dataset.k!==mode){el.innerHTML='';el.dataset.k=mode}
+ if(!el.firstChild){el.innerHTML=html}else{const q=el.querySelector('.qt');if(q&&q.textContent!==txt)q.textContent=txt}}
 $('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
  if(c.real){const k=b.dataset.q;if(k==='open'){realResults(c,c.lastMatch);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{c.q=j.queue;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
@@ -1029,7 +1032,7 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
   const rj=e.target.closest('[data-lrej]');if(rj&&c){const sc=root.querySelector('.bd').scrollTop;realReject(c,+rj.dataset.lrej,()=>{realResults(c,m,{tab,sort,seen:seen0,snap,view,mv,lim});const b=$('#layer .panel .bd');if(b)b.scrollTop=sc});return}
   const sb=e.target.closest('[data-lsend]');if(sb&&c){const id=+sb.dataset.lsend;sb.disabled=true;sb.textContent='Ставлю в очередь…';
    try{const j=await api('/api/chats/'+c.tid+'/listing',{body:{id}});const was=c.q&&(c.q.items.length||c.q.sending);c.q=j.queue;c.dec=c.dec||{};c.dec[id]={s:'q',at:Date.now()};
-    toast(was?'В очереди: квартиры уходят по одной раз в 25–65 сек, квартира в истории':'Отправляю клиенту, квартира в истории');redraw(root);qbar();hmBadge()}
+    toast(c.q&&c.q.sending===id?'Отправляю клиенту, квартира в истории':'В очереди: квартиры уходят по одной раз в 25–65 сек, квартира в истории');redraw(root);qbar();hmBadge()}
    catch(er){sb.disabled=false;sb.textContent='Отправить';toast(mErrText(er))}}});
  const P=$('#layer .panel');P.classList.add('tall','pkp');galSync(P);mapUp(P);
  if(c){P.dataset.real='1';P._redraw=()=>redraw(P);

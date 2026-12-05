@@ -103,13 +103,26 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- фото: подписанная ссылка, без входа (её открывает и Telegram) ----------
   // фото из CRM — один раз скачиваем и храним у себя
-  async function photoFile(f) {
+  const PH_RUN = new Map();   // одно и то же фото не качаем дважды одновременно
+  function photoFile(f) {
     const file = path.join(PH_DIR, f);
-    if (fs.existsSync(file)) return file;
-    const r = await crmGet('/photo/' + f, true);
-    if (!r.ok) return null;
-    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()), { mode: 0o600 });
-    return file;
+    if (fs.existsSync(file)) return Promise.resolve(file);
+    if (PH_RUN.has(f)) return PH_RUN.get(f);
+    const run = (async () => {
+      const r = await crmGet('/photo/' + f, true);
+      if (!r.ok) return null;
+      fs.writeFileSync(file + '.tmp', Buffer.from(await r.arrayBuffer()), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+      return file;
+    })().finally(() => PH_RUN.delete(f));
+    PH_RUN.set(f, run); return run;
+  }
+  // как только подборка готова — заранее забираем фото из CRM (сначала первые фото всех квартир, потом остальные),
+  // чтобы у риелтора подборка открывалась сразу, а не ждала CRM на каждом фото
+  const PF_Q = [], PF_SET = new Set(); let pfRun = 0;
+  function prefetch(ids) {
+    const by = new Map(crm.objects.map((o) => [o.id, o])), lists = ids.map((id) => (by.get(id) || {}).photos || []);
+    for (let k = 0; k < 8; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !fs.existsSync(path.join(PH_DIR, f))) { PF_SET.add(f); PF_Q.push(f); } }
+    while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const f = PF_Q.shift(); try { await photoFile(f); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
   }
   // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
   async function tgForm(method, fields, files) {
@@ -193,6 +206,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const items = [...by.values()].sort((x, y) => y.score - x.score).filter((x) => keep.dec[x.id] || keep.sent.includes(x.id) || ++k <= PICK_MAX);
     const fresh = items.filter((x) => !had.has(x.id));
     mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
+    try { prefetch(items.filter((x) => !keep.dec[x.id] && !keep.sent.includes(x.id)).map((x) => x.id)); } catch (e) { console.error('фото заранее:', e.message); }
     if (watch) u[chat] = { ...old, ...keep, res: { ...old.res, items }, wat: now, wn: fresh.length, ver: (old.ver || 0) + 1 };
     else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
     return fresh.length;
@@ -314,31 +328,34 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
   const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.cur ? q.cur.id : null, paused: !!q.paused, error: q.error || null } : { items: [], next: 0 }; };
   const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
-  let qBusy = false;
-  async function qTick() {
-    if (qBusy) return; qBusy = true;
-    try {
-      for (const [uid, all] of Object.entries(db.queues)) for (const [chatId, q] of Object.entries(all)) {
-        if (q.paused || Date.now() < q.next) continue;
-        if (!q.cur) { if (!q.items.length) continue; const it = q.items.shift(); q.cur = typeof it === 'object' ? { fw: it.fw, id: null, tries: 0 } : { id: it, tries: 0 }; save(); }
-        const cur = q.cur; bump && bump(uid);
-        try { await sendListing(uid, chatId, cur); q.cur = null; q.error = null; q.next = Date.now() + gap(); }
-        catch (e) {
-          cur.tries = (cur.tries || 0) + 1; console.error('очередь квартир:', cur.id, e.message);
-          const started = (cur.parts || 0) > 0 || cur.cap;
-          if (cur.tries < 4) { q.next = Date.now() + Q_RETRY * cur.tries; }
-          else if (!started) {
-            // ничего не ушло — перепутать нечего: квартира возвращается в «Новое», очередь идёт дальше
-            const pk = (db.picks[uid] || {})[chatId]; if (pk && pk.dec) { delete pk.dec[cur.id]; pk.ver = (pk.ver || 0) + 1; }
-            q.error = 'Квартира не отправлена: ' + e.message + '. Она вернулась в «Новое»'; q.cur = null; q.next = Date.now() + 5000;
-          } else {
-            // часть уже у клиента — дальше не идём, пока риелтор не решит: дослать или отменить
-            q.paused = true; q.error = 'Квартира дошла не целиком (' + e.message + '). Очередь остановлена, чтобы фото и описания не перепутались';
-          }
-        }
-        bump && bump(uid); save();
+  // чаты отправляются независимо: пока у одного клиента уходят фото, другие не ждут
+  const qBusy = new Set();
+  async function qOne(uid, chatId, q) {
+    const cur = q.cur; bump && bump(uid);
+    try { await sendListing(uid, chatId, cur); q.cur = null; q.error = null; q.next = Date.now() + gap(); }
+    catch (e) {
+      cur.tries = (cur.tries || 0) + 1; console.error('очередь квартир:', cur.id, e.message);
+      const started = (cur.parts || 0) > 0 || cur.cap;
+      if (cur.tries < 4) { q.next = Date.now() + Q_RETRY * cur.tries; }
+      else if (!started) {
+        // ничего не ушло — перепутать нечего: квартира возвращается в «Новое», очередь идёт дальше
+        const pk = (db.picks[uid] || {})[chatId]; if (pk && pk.dec) { delete pk.dec[cur.id]; pk.ver = (pk.ver || 0) + 1; }
+        q.error = 'Квартира не отправлена: ' + e.message + '. Она вернулась в «Новое»'; q.cur = null; q.next = Date.now() + 5000;
+      } else {
+        // часть уже у клиента — дальше не идём, пока риелтор не решит: дослать или отменить
+        q.paused = true; q.error = 'Квартира дошла не целиком (' + e.message + '). Очередь остановлена, чтобы фото и описания не перепутались';
       }
-    } finally { qBusy = false; }
+    }
+    bump && bump(uid); save();
+  }
+  async function qTick() {
+    for (const [uid, all] of Object.entries(db.queues)) for (const [chatId, q] of Object.entries(all)) {
+      const key = uid + ':' + chatId;
+      if (qBusy.has(key) || q.paused || Date.now() < q.next) continue;
+      if (!q.cur) { if (!q.items.length) continue; const it = q.items.shift(); q.cur = typeof it === 'object' ? { fw: it.fw, id: null, tries: 0 } : { id: it, tries: 0 }; save(); }
+      qBusy.add(key);
+      qOne(uid, chatId, q).catch((e) => console.error('очередь квартир:', e.message)).finally(() => qBusy.delete(key));
+    }
   }
   setInterval(() => qTick().catch(() => {}), 1000).unref();
 
