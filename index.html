@@ -261,7 +261,8 @@ button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .bi .bs i{font-style:normal;background:rgba(255,255,255,.08);border-radius:5px;padding:0 5px;margin-left:4px}.pmap{flex:1;min-height:320px}.pmap .leaflet-control-zoom{border:0;box-shadow:0 2px 8px rgba(0,0,0,.3)}.pmap .leaflet-control-zoom a{background:#2c2c2e;color:#fff;border-color:#3a3a3c}.pmap.leaflet-container{background:#242426;font:inherit}html[data-theme=light] .pmap.leaflet-container{background:#e8e8ea}
 .pmap .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45);color:#ccc}.pmap .leaflet-control-attribution a{color:#ddd}
 .mpin{background:none;border:0}.mpb{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--mc,#7c5cf0);cursor:pointer;color:#fff;font:600 13px/1 -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.35)}.mpb::after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--mc,#7c5cf0)}
-.mpb i{font-style:normal;font-weight:500;font-size:11px;opacity:.8}.mpb.snt{background:#2f9e57}.mpb.snt::after{border-top-color:#2f9e57}.mpb.rjd{background:#636366}.mpb.rjd::after{border-top-color:#636366}.leaflet-marker-icon:has(.mpb.mpsel){z-index:100000!important}.mcl{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:#000;color:#fff;font:700 13px/1 -apple-system,system-ui,sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.4);cursor:pointer;box-sizing:border-box}.mcl.big{min-width:42px;height:42px;border-radius:21px}
+.mpb i{font-style:normal;font-weight:500;font-size:11px;opacity:.8}.mpb.snt{background:#2f9e57}.mpb.snt::after{border-top-color:#2f9e57}.mpb.rjd{background:#636366}.mpb.rjd::after{border-top-color:#636366}.leaflet-marker-icon:has(.mpb.mpsel){z-index:100000!important}.mdn{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;font:700 11px/1 -apple-system,system-ui,sans-serif;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);cursor:pointer;box-sizing:border-box}
+.mcl{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:#000;color:#fff;font:700 13px/1 -apple-system,system-ui,sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.4);cursor:pointer;box-sizing:border-box}.mcl.big{min-width:42px;height:42px;border-radius:21px}
 .mpb .mpn{background:rgba(0,0,0,.28);border-radius:8px;padding:2px 6px;margin:-2px 2px -2px -3px}
 .mpvgrp{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 34px 8px 0;padding:4px;border-radius:12px;background:#2c2c2e;font-size:13px;color:var(--sub)}
 .mpvga{width:34px;height:30px;border-radius:9px;background:#1c1c1e;color:#fff;font-size:20px;line-height:1}
@@ -1270,19 +1271,20 @@ async function pickMap(P,list,c,o={}){const box=P.querySelector('#pmap'),cardEl=
   cardEl.hidden=false;P.classList.add('pvon');const fill=h=>{cardEl.innerHTML=`<button class="pmx" type="button" aria-label="Закрыть карточку">✕</button>${grpBar(x)}${h}`;galSync(cardEl);cardEl.scrollTop=0;cardEl.querySelector('.pmx').onclick=close};
   if(o.card){fill('<div class="empty" style="padding:28px 0">Загружаю…</div>');o.card(x).then(h=>{if(sel===id)fill(h)})}else fill(realCard(x,c,stOf(x),false));
   if(stay)return;const ll=LF.latLng(LL(x)),h=box.clientHeight;map.panInside(ll,{paddingTopLeft:[40,50],paddingBottomRight:[40,Math.min(h-90,cardEl.offsetHeight+40)]})};
- // много точек (вся база) — соседние дома объединяются в кружок с числом квартир, рисуется только видимая часть карты
+ // много точек (вся база): ничего не объединяем. Издалека — цветные точки (рисуются одним холстом, тысячи не тормозят),
+ // ближе — метки с ценой, только в видимой части карты (как на карте CRM). Несколько квартир по одному адресу — одна точка с числом
  if(!o.cluster)for(const h of H)addM(h).addTo(lay);
- else draw=()=>{const z=map.getZoom(),b=map.getBounds().pad(.25),G=58,cells=new Map(),out=[];
-  for(const h of H){if(!b.contains(h.ll))continue;if(h.g.some(x=>x.id===sel)){out.push(addM(h));continue}const q=map.project(h.ll,z),k=Math.floor(q.x/G)+':'+Math.floor(q.y/G);let g=cells.get(k);if(!g)cells.set(k,g=[]);g.push(h)}
-  for(const hs of cells.values()){if(hs.length===1){out.push(addM(hs[0]));continue}
-   const g=hs.flatMap(h=>h.g),n=g.length,la=hs.reduce((s,h)=>s+h.ll[0],0)/hs.length,ln=hs.reduce((s,h)=>s+h.ll[1],0)/hs.length;
-   const ks=new Set(g.map(x=>x.flat.src)),k0=[...ks][0],cc=ks.size===1&&SRCC[k0]?SRCC[k0]:['#000','#fff'];
-   const m=LF.marker([la,ln],{icon:LF.divIcon({className:'mpin',html:`<span class="mcl${n>=100?' big':''}" style="background:${cc[0]};color:${cc[1]}">${n}</span>`,iconSize:null,iconAnchor:[0,0]}),title:n+' '+plural(n,'квартира','квартиры','квартир'),zIndexOffset:2000+n});
-   m.on('click',ev=>{LF.DomEvent.stopPropagation(ev);const bb=LF.latLngBounds(hs.map(h=>h.ll));
-    if(z<18){map.fitBounds(bb,{padding:[70,70],maxZoom:Math.min(19,Math.max(z+2,map.getBoundsZoom(bb)))});return}
-    sheet(`<div class="sg"><div class="h"><b>Квартиры здесь</b><br>${n} ${plural(n,'квартира','квартиры','квартир')}</div>${g.slice(0,60).map(x=>`<button class="it" data-r="${x.id}">${esc(x.flat.rooms||'Квартира')}${x.flat.area?', '+x.flat.area+' м²':''} — ${kRub(x.flat.price)}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{closeLayer();if(r!=null&&r!=='x')show(+r)})});
-   out.push(m)}
-  lay.clearLayers();for(const m of out)lay.addLayer(m)};
+ else{const PZ=15,cv=LF.canvas({padding:.3}),dots=LF.layerGroup(),many=LF.layerGroup();
+  for(const h of H){const [bg]=hCol(h),n=h.g.length;
+   const m=n>1?LF.marker(h.ll,{icon:LF.divIcon({className:'mpin',html:`<span class="mdn" style="background:${bg};color:${hCol(h)[1]}">${n}</span>`,iconSize:null,iconAnchor:[0,0]}),zIndexOffset:500})
+    :LF.circleMarker(h.ll,{renderer:cv,radius:6,weight:1.5,color:bg.toLowerCase()==='#ffffff'?'#1c1c1e':'#fff',fillColor:bg,fillOpacity:1});
+   m.on('click',ev=>{LF.DomEvent.stopPropagation(ev);show(h.g[0].id)});(n>1?many:dots).addLayer(m)}
+  let far=null;
+  draw=()=>{const z=map.getZoom(),isFar=z<PZ;
+   if(isFar!==far){far=isFar;if(far){dots.addTo(map);many.addTo(map)}else{map.removeLayer(dots);map.removeLayer(many)}}
+   const out=[];if(far){for(const h of H)if(h.g.some(x=>x.id===sel))out.push(addM(h))}
+   else{const b=map.getBounds().pad(.3);for(const h of H)if(b.contains(h.ll))out.push(addM(h))}
+   lay.clearLayers();for(const m of out)lay.addLayer(m)}}
  map.on('click',close);map.on('moveend',()=>{draw&&draw();o.onMove&&o.onMove({c:map.getCenter(),z:map.getZoom()})});
  LF.control.zoom({position:'topleft'}).addTo(map);
  if(o.keep)map.setView(o.keep.c,o.keep.z);else if(pts.length)map.fitBounds(LF.latLngBounds(pts.map(LL)),{maxZoom:15,paddingTopLeft:[50,60],paddingBottomRight:[50,40]});else map.setView([55.7963,49.1088],12);
