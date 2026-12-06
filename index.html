@@ -206,7 +206,14 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .vplayc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none}.vnw.pl .vplayc{opacity:0}
 .vndu,.vnt{position:absolute;bottom:8px;font-size:12px;color:#fff;background:rgba(0,0,0,.45);border-radius:9px;padding:1px 7px}.vndu{left:14px}.vnt{right:14px}
 .pvid{padding:3px;overflow:hidden}.pvid video{display:block;max-width:min(360px,100%);max-height:420px;border-radius:15px;background:#000}.pvid .cap{padding:5px 8px 2px}
-.inbar{position:relative}.recbar{position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:0 10px 0 14px;background:var(--bg,#000);z-index:5}.recbar .rcx{color:#ff453a;font-size:15px;min-height:40px}.recbar .rdot{width:10px;height:10px;border-radius:50%;background:#ff453a;animation:mpulse 1s ease-in-out infinite}.recbar .rtm{font-variant-numeric:tabular-nums;font-size:16px}.recbar .rsp{flex:1}
+.inbar{position:relative}
+.atr{flex:none;background:rgba(22,22,24,.96);border-top:.5px solid var(--sep);padding:8px 12px 2px}
+.atn{font-size:12px;color:var(--sub);margin-bottom:6px}
+.atl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:6px 6px 6px 0}
+.ati{position:relative;flex:none;width:64px;height:64px;border-radius:10px;overflow:visible}
+.ati img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}
+.atf{display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:64px;border-radius:10px;background:#2c2c2e;font-size:20px}.atf i{font-style:normal;font-size:10px;color:var(--sub);max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ati button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#3a3a3c;color:#fff;font-size:12px;border:1.5px solid #161618;line-height:1}.recbar{position:absolute;inset:0;display:flex;align-items:center;gap:12px;padding:0 10px 0 14px;background:var(--bg,#000);z-index:5}.recbar .rcx{color:#ff453a;font-size:15px;min-height:40px}.recbar .rdot{width:10px;height:10px;border-radius:50%;background:#ff453a;animation:mpulse 1s ease-in-out infinite}.recbar .rtm{font-variant-numeric:tabular-nums;font-size:16px}.recbar .rsp{flex:1}
 button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .ph1 b .pst{display:block;font-size:13.5px;font-weight:500;color:var(--sub);margin-top:1px}
 .fwrow{display:flex;align-items:flex-end;gap:8px;align-self:flex-end;max-width:84%}.fwrow .b{max-width:none}.fwd{width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.28);color:#fff;margin-bottom:2px}.fwd:hover{background:rgba(127,127,127,.45)}
@@ -736,19 +743,40 @@ async function sendFileReal(c,f){if(!SES||API==null){toast('Нужно войт�
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Ошибка '+r.status);
   if(j.msg){m.sid=j.msg.id;c.sids.add(j.msg.id);m.ts=j.msg.d}m.st=2;upd(c.id,m)}
  catch(er){toast(er.message||'Файл не отправился');await removeMsg(c.id,m)}}
+// отправка вложений: фото — альбомами по 10 (как в Telegram), подпись — к первому альбому; видео и файлы — по одному
+async function sendAtt(c,at,text){const ph=at.filter(a=>a.url),other=at.filter(a=>!a.url);
+ const capOk=ph.length&&text&&text.length<=1024;if(text&&!capOk)await send(c,text);
+ for(let k=0;k<ph.length;k+=10){const part=ph.slice(k,k+10),key=Math.random().toString(36).slice(2,12),cap=k===0&&capOk?text:'';
+  const ms=part.map((a,i)=>push(c.id,msg({t:'out',img:a.url,st:1,key:key+'-'+i,g:'L'+key,text:i===0?cap:''}),{top:false}));
+  try{const ups=[];for(const a of part){const j=await toJpeg(a.f);ups.push(j?j.blob:a.f)}
+   const r=await fetch(API+'/api/chats/'+c.tid+'/album?key='+key+'&sz='+ups.map(b=>b.size).join(',')+'&cap='+encodeURIComponent(cap),{method:'POST',headers:{authorization:'Bearer '+SES.token,'content-type':'application/octet-stream'},body:new Blob(ups)});
+   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Ошибка '+r.status);
+   (j.msgs||[]).forEach((x,i)=>{const m=ms[i];if(!m||!x)return;m.sid=x.id;c.sids.add(x.id);m.ts=x.d;if(x.g)m.g=x.g;m.st=2});upd(c.id,ms[0])}
+  catch(er){toast(er.message||'Фото не отправились');for(const m of ms)await removeMsg(c.id,m)}}
+ for(const a of other)await sendFileReal(c,a.f)}
 /* ============ input ============ */
 function bindInput(c){
  const inp=$('#inp'),sw=$('#sendWrap');
  if(!c.marta)$('#cap').onclick=()=>clientProfile(c);
- if($('#clip')&&c.real){$('#clipF').accept='';$('#clip').title=$('#clip').ariaLabel='Прикрепить фото, видео или файл';$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=async e=>{const fs=[...e.target.files];e.target.value='';for(const f of fs)await sendFileReal(c,f)}}
+ // вложения сначала копятся в превью над полем ввода, уходят по кнопке «Отправить» вместе с подписью
+ const ATT=c.att=c.att||[],tray=()=>{let t=$('#atr');if(!t){$('#pane .inbar').insertAdjacentHTML('beforebegin','<div class="atr" id="atr"></div>');t=$('#atr');t.addEventListener('click',e=>{const x=e.target.closest('[data-ax]');if(!x)return;const i=+x.dataset.ax,a=ATT[i];if(a&&a.url)URL.revokeObjectURL(a.url);ATT.splice(i,1);tray();draw()})}
+  if(!ATT.length){t.remove();return}const np=ATT.filter(a=>a.url).length;
+  t.innerHTML=`<div class="atn">${np?np+' фото'+(np>10?' · '+Math.ceil(np/10)+' '+plural(Math.ceil(np/10),'альбом','альбома','альбомов')+' по 10':''):''}${np&&ATT.length>np?' и ':''}${ATT.length>np?(ATT.length-np)+' '+plural(ATT.length-np,'файл','файла','файлов'):''}</div><div class="atl">${ATT.map((a,i)=>`<div class="ati">${a.url?`<img src="${a.url}" alt="">`:`<span class="atf">📎<i>${esc(a.f.name)}</i></span>`}<button type="button" data-ax="${i}" aria-label="Убрать">✕</button></div>`).join('')}</div>`};
+ if($('#clip')&&c.real){$('#clipF').accept='';$('#clip').title=$('#clip').ariaLabel='Прикрепить фото, видео или файл';$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=e=>{const fs=[...e.target.files];e.target.value='';
+  for(const f of fs){if(f.size>50*1048576){toast(`«${f.name}» больше 50 МБ — Telegram не даёт ботам отправлять такие файлы`);continue}ATT.push({f,url:/^image\//.test(f.type)&&!/gif|svg/.test(f.type)?URL.createObjectURL(f):null})}
+  tray();draw();inp.focus()};if(ATT.length)setTimeout(tray,0)}
  else if($('#clip')){$('#clip').onclick=()=>$('#clipF').click();$('#clipF').onchange=e=>{for(const f of e.target.files){if(!f.type.startsWith('image/'))continue;const img=new Image();
   img.onload=()=>{const k=Math.min(1,1100/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(img.src);
    const m=push(c.id,msg({t:'img',src:cv.toDataURL('image/jpeg',.85),st:1}));setTimeout(()=>{m.st=2;upd(c.id,m)},900)};img.src=URL.createObjectURL(f)}e.target.value=''}}
- const draw=()=>{sw.innerHTML=inp.value.trim()?`<button class="send ${mode?'m':''}" id="send" aria-label="Отправить"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M5 11l7-7 7 7"/></svg></button>`:`<${c.real&&!mode?'button type="button" id="mic" aria-label="Записать голосовое" title="Записать голосовое"':'span'} class="ib"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></${c.real&&!mode?'button':'span'}>`};
+ const draw=()=>{sw.innerHTML=inp.value.trim()||(c.att&&c.att.length)?`<button class="send ${mode?'m':''}" id="send" aria-label="Отправить"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M5 11l7-7 7 7"/></svg></button>`:`<${c.real&&!mode?'button type="button" id="mic" aria-label="Записать голосовое" title="Записать голосовое"':'span'} class="ib"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></${c.real&&!mode?'button':'span'}>`};
  let had=false;inp.addEventListener('input',()=>{const h=!!inp.value.trim();if(h!==had){had=h;draw()}});draw();
- const go=()=>{const v=inp.value.trim();if(!v)return;inp.value='';had=false;draw();send(c,v)};
+ const go=()=>{const v=inp.value.trim(),at=c.att&&c.att.length?c.att.splice(0):[];if(!v&&!at.length)return;inp.value='';had=false;if(at.length)tray();draw();
+  if(at.length&&c.real&&!mode)sendAtt(c,at,v);else if(v)send(c,v)};
  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
- sw.addEventListener('click',e=>{if(e.target.closest('#send'))go();if(e.target.closest('#mic'))recStart(c)});
+ // кнопка «Отправить» не забирает фокус у поля — клавиатура остаётся открытой, можно писать следующее сообщение
+ sw.addEventListener('mousedown',e=>{if(e.target.closest('#send'))e.preventDefault()});
+ sw.addEventListener('touchend',e=>{if(e.target.closest('#send')){e.preventDefault();go();inp.focus()}});
+ sw.addEventListener('click',e=>{if(e.target.closest('#send')){go();inp.focus()}if(e.target.closest('#mic'))recStart(c)});
  c.setMode=v=>{mode=v;$('#fld').classList.toggle('onm',mode);$('#mode').classList.toggle('show',mode);inp.placeholder=ph(c);draw();if(v)inp.focus()};
  $('#mx')&&$('#mx').addEventListener('click',()=>c.setMode(false));
  $('#hm')&&$('#hm').addEventListener('click',()=>martaMenu(c));

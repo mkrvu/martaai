@@ -501,6 +501,20 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     return x;
   }
 
+  // альбом от риелтора: до 10 фото одним сообщением-галереей (как в Telegram), подпись — у первого фото
+  async function sendAlbum(uid, chatId, files, caption, key) {
+    const ch = (db.chats[uid] || {})[chatId]; if (!ch) throw new Error('Чат не найден');
+    const to = { business_connection_id: ch.conn, chat_id: String(ch.id) }, cap = String(caption || '').slice(0, 1024);
+    let res;
+    if (files.length === 1) res = [await tgForm('sendPhoto', { ...to, photo: 'attach://p0', ...(cap ? { caption: cap } : {}) }, { p0: { buf: files[0].buf, type: files[0].type, name: 'p0.jpg' } })];
+    else res = await tgForm('sendMediaGroup', { ...to, media: files.map((_, i) => ({ type: 'photo', media: 'attach://p' + i, ...(i === 0 && cap ? { caption: cap } : {}) })) },
+      Object.fromEntries(files.map((f, i) => ['p' + i, { buf: f.buf, type: f.type, name: 'p' + i + '.jpg' }])));
+    if (!Array.isArray(res) || !res.length || !res[0].message_id) throw new Error('Telegram не принял фото');
+    const out = res.map((m, i) => storeMsg ? storeMsg(ch, m, true, key ? key + '-' + i : undefined) : null);
+    bump && bump(uid); save();
+    return out;
+  }
+
   // ---------- обработчик ----------
   return {
     sync, syncNow, matcher, mediaPath, avatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
@@ -615,6 +629,23 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const x = await sendVoice(a.user.id, vm[1], buf, String(req.headers['content-type'] || ''), +u.searchParams.get('du') || 0, String(u.searchParams.get('key') || '').slice(0, 40));
           return send(res, 200, { msg: x && { ...x, f: undefined, u: mediaPath(a.user.id, vm[1], x.id, x.k) } }, req), true;
         } catch (e) { return send(res, 400, { error: 'Голосовое не отправилось: ' + e.message }, req), true; }
+      }
+      const al = p.match(/^\/api\/chats\/(-?\d+)\/album$/);
+      if (al && req.method === 'POST') {
+        const ch = (db.chats[a.user.id] || {})[al[1]], conn = ch && db.connections[ch.conn];
+        if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
+        const u = new URL(req.url, 'http://x');
+        try {
+          // тело — фото подряд, размеры в ?sz=…, все JPEG до 10 МБ (Telegram больше фото не берёт)
+          const sz = String(u.searchParams.get('sz') || '').split(',').map(Number).filter((n) => n > 0);
+          if (!sz.length || sz.length > 10 || sz.some((n) => n > 10 * 1024 * 1024)) return send(res, 400, { error: 'В альбоме от 1 до 10 фото, каждое до 10 МБ' }, req), true;
+          const buf = await rawBody(req, 60 * 1024 * 1024);
+          if (buf.length !== sz.reduce((x, y) => x + y, 0)) return send(res, 400, { error: 'Фото дошли не целиком, попробуйте ещё раз' }, req), true;
+          let o = 0; const files = sz.map((n) => { const b = buf.subarray(o, o + n); o += n; return { buf: Buffer.from(b), type: 'image/jpeg' }; });
+          const xs = await sendAlbum(a.user.id, al[1], files, String(u.searchParams.get('cap') || ''), String(u.searchParams.get('key') || '').slice(0, 40));
+          return send(res, 200, { msgs: xs.map((x) => x && { ...x, f: undefined, u: x.f ? mediaPath(a.user.id, al[1], x.id, x.k, x.mt) : undefined }) }, req), true;
+        } catch (e) { return send(res, /слишком/.test(e.message) ? 413 : 400, { error: /слишком/.test(e.message) ? 'Фото слишком большие' : 'Фото не отправились: ' + e.message }, req), true; }
       }
       const fl = p.match(/^\/api\/chats\/(-?\d+)\/file$/);
       if (fl && req.method === 'POST') {
