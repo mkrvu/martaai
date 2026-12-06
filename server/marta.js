@@ -553,19 +553,49 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       }
       // последний подбор в чате и идёт ли сейчас новый
       // ---- База: все квартиры из CRM — коротко для списка и карты, целиком — по одной ----
+      // кому из клиентов риелтор уже отправил квартиру: по истории подборок и по самой переписке (пересланные из чата тоже)
+      const sentTo = (uid) => { const m = new Map(), add = (id, chat) => { if (!m.has(id)) m.set(id, new Set()); m.get(id).add(String(chat)); };
+        for (const [chat, pk] of Object.entries(db.picks[uid] || {})) for (const id of pk.sent || []) add(id, chat);
+        for (const [chat, ch] of Object.entries(db.chats[uid] || {})) for (const x of ch.msgs || []) if (x.lid != null) add(x.lid, chat);
+        return m; };
+      const sentN = (uid) => { const o = {}; for (const [id, set] of sentTo(uid)) o[id] = set.size; return o; };
       if (p === '/api/base' && req.method === 'GET') {
         const v = String(crm.at || ''), b = baseOf(req);
-        if (new URL(req.url, 'http://x').searchParams.get('v') === v) return send(res, 200, { v, same: true }, req), true;
+        if (new URL(req.url, 'http://x').searchParams.get('v') === v) return send(res, 200, { v, same: true, sent: sentN(a.user.id) }, req), true;
         const items = crm.objects.map((o) => { const d = o.cd || {}; return { id: o.id, rooms: o.rooms || '', price: o.price || 0, area: d.totalArea || null, floor: d.floor ?? null, floors: d.floors ?? null,
           addr: short(o.addr, 160), district: d.district || '', metro: short(o.metro, 60), lat: o.lat ?? null, lng: o.lng ?? null, src: srcKey(o), t: o.updated || o.created || null, c: o.created || o.updated || null, so: SOBY.has(o.src) ? 1 : 0,
           ph: o.photos && o.photos[0] ? photoUrl(b, o.photos[0]) + '&w=s' : '', n: (o.photos || []).length }; });
-        return send(res, 200, { v, items }, req), true;
+        return send(res, 200, { v, items, sent: sentN(a.user.id) }, req), true;
       }
       const bo = p.match(/^\/api\/base\/(-?\d+)$/);
       if (bo && req.method === 'GET') {
         const o = crm.objects.find((x) => x.id === +bo[1]);
         if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе' }, req), true;
-        return send(res, 200, { flat: card(o, baseOf(req)) }, req), true;
+        const to = sentTo(a.user.id).get(o.id) || new Set(), chats = db.chats[a.user.id] || {};
+        const inQ = Object.entries(db.queues[a.user.id] || {}).filter(([, q]) => q.items.includes(o.id) || (q.cur && q.cur.id === o.id)).map(([k]) => k);
+        return send(res, 200, { flat: card(o, baseOf(req)), sent: [...to].filter((k) => chats[k]).map((k) => ({ chat: k, name: chats[k].name || '' })), queued: inQ }, req), true;
+      }
+      // переслать квартиру из Базы выбранным клиентам: в историю их подборки и в очередь отправки (фото, затем описание)
+      const bs = p.match(/^\/api\/base\/(-?\d+)\/send$/);
+      if (bs && req.method === 'POST') {
+        const id = +bs[1], o = crm.objects.find((x) => x.id === id), b = await body(req);
+        if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе' }, req), true;
+        const done = [], skip = [], was = sentTo(a.user.id).get(id) || new Set(), u = db.picks[a.user.id] = db.picks[a.user.id] || {};
+        for (const t of (Array.isArray(b.to) ? b.to : []).map(String).slice(0, 50)) {
+          const ch = (db.chats[a.user.id] || {})[t], conn = ch && db.connections[ch.conn];
+          if (!ch) continue;
+          if (!conn || !conn.is_enabled || !conn.can_reply) { skip.push(ch.name + ': бот не может отвечать'); continue; }
+          if (was.has(t)) { skip.push(ch.name + ': уже отправлена'); continue; }
+          const q = queueOf(a.user.id, t);
+          if (q.items.includes(id) || (q.cur && q.cur.id === id)) { skip.push(ch.name + ': уже в очереди'); continue; }
+          let pk = u[t];
+          if (!pk || !pk.res || !pk.res.ok) pk = u[t] = { at: Date.now(), text: '', res: { ok: true, items: [] }, sent: [], seen: Date.now(), dec: {}, ver: (pk && pk.ver) || 0, ...(pk && pk.wat ? { wat: pk.wat } : {}) };
+          if (!pk.res.items.some((x) => x.id === id)) pk.res = { ...pk.res, items: [...pk.res.items, { id, score: null, parts: null, whys: {}, flat: card(o, baseOf(req)), added: Date.now(), base: 1 }] };
+          q.items.push(id); decide(pk, id, 'q'); done.push(ch.name);
+        }
+        if (done.length) bump && bump(a.user.id);
+        save(); qTick();
+        return send(res, 200, { done, skip }, req), true;
       }
       const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
       if (pm && req.method === 'GET') {
