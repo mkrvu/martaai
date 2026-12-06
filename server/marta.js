@@ -192,6 +192,26 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     return L.filter(Boolean).join('\n').slice(0, 1000);
   }
 
+  // ---------- откуда брать квартиры: наши, Кейби, объявления собственников (Авито, ЦИАН, Яндекс, Юла) ----------
+  // как фильтр «Откуда показывать объекты» в CRM. Наши и Кейби — все; объявления собственников — не старше age часов (по умолчанию 5 суток)
+  const SRCS = ['crm', 'kb', 'av', 'ci', 'ya', 'yu'], SOBY = new Set(['av', 'ci', 'ya', 'yu', 'ads']), AGES = [6, 12, 24, 48, 72, 120, 168, 336, 720];
+  const srcKey = (o) => SRCS.includes(o.src || 'crm') ? (o.src || 'crm') : SOBY.has(o.src) ? 'av' : 'crm';
+  const DEF_F = { src: SRCS.slice(), age: 120 };
+  const normF = (f) => { if (!f || typeof f !== 'object') return { ...DEF_F, src: DEF_F.src.slice() };
+    const src = Array.isArray(f.src) ? SRCS.filter((k) => f.src.includes(k)) : DEF_F.src.slice();
+    return { src, age: f.age === 0 || AGES.includes(+f.age) ? +f.age : DEF_F.age }; };
+  const ageH = (o) => { const t = Date.parse(o.created || o.updated || 0); return t ? (Date.now() - t) / 36e5 : Infinity; };
+  const fPass = (f) => { const on = new Set(f.src); return (o) => { const k = srcKey(o); if (!on.has(k)) return false; return !(SOBY.has(o.src) && f.age && ageH(o) > f.age); }; };
+  const poolOf = (f, list) => (list || crm.objects).filter(fPass(f));
+  // сколько квартир у каждого источника: всего и для каждого «не позднее N часов»
+  let srcCnt = null, srcCntAt = 0;
+  function srcCounts() {
+    if (srcCnt && Date.now() - srcCntAt < 60e3 && srcCnt.v === crm.at) return srcCnt;
+    const by = Object.fromEntries(SRCS.map((k) => [k, { all: 0, a: AGES.map(() => 0) }]));
+    for (const o of crm.objects) { const x = by[srcKey(o)], h = ageH(o); x.all++; AGES.forEach((g, i) => { if (h <= g) x.a[i]++; }); }
+    srcCnt = { v: crm.at, by }; srcCntAt = Date.now(); return srcCnt;
+  }
+
   // ---------- подбор: журнал, лимит, карточки квартир ----------
   async function runMatch(a, text, budget, base, onProgress, opt = {}) {
     const t0 = Date.now(); const mu = mon(a.user.id); mu.runs++; if (opt.watch) mu.w++;
@@ -250,7 +270,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       for (const [uid, all] of Object.entries(db.clients)) for (const [chat, cl] of Object.entries(all)) {
         const pk = (db.picks[uid] || {})[chat], user = (db.users || []).find((x) => String(x.id) === String(uid));
         if (!cl.watch || !cl.req || !pk || !pk.res || !pk.res.ok || !user || user.blocked || tokState(uid).over || RUN.has(uid + ':' + chat) || !(db.chats[uid] || {})[chat]) continue;
-        const out = await runMatch({ user: { id: user.id, name: user.name, role: user.role } }, cl.req, null, pk.base || '', null, { watch: true, pool, note: cmtOf(cl) });
+        const own = poolOf(normF(cl.f), pool); if (!own.length) continue;
+        const out = await runMatch({ user: { id: user.id, name: user.name, role: user.role } }, cl.req, null, pk.base || '', null, { watch: true, pool: own, note: cmtOf(cl) });
         if (out.ok) { const n = mergePick(uid, chat, out, cl.req, pk.base, true); if (n) { newNote(cl, pk, n); bump && bump(uid); } save(); }
       }
     } catch (e) { console.error('слежение:', e.message); } finally { watchBusy = false; }
@@ -491,7 +512,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     },
     async handle(req, res, p, a) {
       // подбор: свободный текст запроса клиента
-      if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length) }, req), true;
+      if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length), src: srcCounts().by, ages: AGES, def: DEF_F }, req), true;
       if (p === '/api/ping' && req.method === 'POST') {
         const now = Date.now(), last = lastPing.get(a.user.id) || 0;
         if (now - last >= 50e3) { mon(a.user.id).scr += Math.min(60, Math.round((now - last) / 1000)); lastPing.set(a.user.id, now); save(); }
@@ -514,7 +535,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
           const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
-          runMatch(a, text, budget, base, (f) => { run.p = f; }, { note: cmtOf(cl) }).then((out) => {
+          if (b.f) cl.f = normF(b.f);
+          const pool = poolOf(normF(cl.f)); run.n = pool.length;
+          if (!pool.length) { RUN.delete(key); return send(res, 400, { error: 'В выбранных источниках нет квартир — включите больше источников или увеличьте срок публикации' }, req), true; }
+          runMatch(a, text, budget, base, (f) => { run.p = f; }, { note: cmtOf(cl), pool }).then((out) => {
             mergePick(a.user.id, chat, out, text, base, false, !!b.reset); bump && bump(a.user.id); save();
             if (out.ok && notify) { const n = out.items.length, ch = db.chats[a.user.id][chat], w = n % 10 === 1 && n % 100 !== 11 ? 'квартира' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'квартиры' : 'квартир';
               notify(a.user.id, 'marta', { title: 'Марта' + (ch && ch.name ? ': ' + ch.name : ''), body: 'Подборка готова: ' + n + ' ' + w, chat: String(chat), tag: 'p' + chat }); }
@@ -522,7 +546,9 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
             .finally(() => RUN.delete(key));
           return send(res, 202, { running: true }, req), true;
         }
-        const out = await runMatch(a, text, budget, base);
+        const pool = poolOf(normF(b.f));
+        if (!pool.length) return send(res, 400, { error: 'В выбранных источниках нет квартир — включите больше источников или увеличьте срок публикации' }, req), true;
+        const out = await runMatch(a, text, budget, base, null, { pool });
         return send(res, out.ok ? 200 : 400, out.ok ? out : { error: out.error }, req), true;
       }
       // последний подбор в чате и идёт ли сейчас новый
@@ -531,7 +557,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         const v = String(crm.at || ''), b = baseOf(req);
         if (new URL(req.url, 'http://x').searchParams.get('v') === v) return send(res, 200, { v, same: true }, req), true;
         const items = crm.objects.map((o) => { const d = o.cd || {}; return { id: o.id, rooms: o.rooms || '', price: o.price || 0, area: d.totalArea || null, floor: d.floor ?? null, floors: d.floors ?? null,
-          addr: short(o.addr, 160), district: d.district || '', metro: short(o.metro, 60), lat: o.lat ?? null, lng: o.lng ?? null, src: o.src || 'crm', t: o.updated || o.created || null,
+          addr: short(o.addr, 160), district: d.district || '', metro: short(o.metro, 60), lat: o.lat ?? null, lng: o.lng ?? null, src: srcKey(o), t: o.updated || o.created || null, c: o.created || o.updated || null, so: SOBY.has(o.src) ? 1 : 0,
           ph: o.photos && o.photos[0] ? photoUrl(b, o.photos[0]) + '&w=s' : '', n: (o.photos || []).length }; });
         return send(res, 200, { v, items }, req), true;
       }
