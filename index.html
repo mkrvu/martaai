@@ -620,7 +620,7 @@ function openChat(id){
  const c=C[id];openId=id;try{sessionStorage.setItem('marta-chat',id)}catch(e){}if(c.real&&c.unread)api('/api/chats/'+c.tid+'/read',{body:{}}).catch(()=>{});c.unread=0;c.mUnread=0;mode=!!c.marta;
  $('#app').classList.add('chat');$('#hint')&&$('#hint').remove();
  const sugg=c.marta?`<div class="sugg">${['Сводка','По кому давно не было подборок?','Сколько клиентов в работе?'].map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>`:'';
- $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${avM(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?'<span class="sp"></span>':`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
+ $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${avM(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?(REAL?'<button class="hm glass" id="mcfg" aria-label="Настройки Марты" title="Настройки"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>':'<span class="sp"></span>'):`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
  <div class="msgs" id="msgs"><div class="wrap" id="wrap">${c.msgs.length?'':'<div class="empty">Здесь пока нет сообщений</div>'}</div></div>${sugg}
  <div class="mode ${mode&&!c.marta?'show':''}" id="mode">${logo(18)} Комментарий для Марты — клиент его не увидит<button class="xx" id="mx" aria-label="Выйти из режима комментария">×</button></div>
  <div id="qbar"></div>
@@ -885,13 +885,9 @@ function queuePanel(c){panel('Очередь, '+esc(c.name),`<div class="bd"><p 
 function sendListing(c,lid,quiet){decide(c,lid,'sent');const m=push(c.id,msg({t:'photo',lid,st:1}));setTimeout(()=>{m.st=2;upd(c.id,m)},1000);
  if(!quiet&&c.script==='anna'&&lid===LA.id)clientReply(c,'Классный ЖК! А там есть двушки? 😍',2400);
  else if(!quiet&&c.replies&&c.replies.length)clientReply(c,c.replies.shift(),2400)}
-function rejectSheet(c,lid,m,after){const incog=!!(m&&m.incog);
- const R=[['Дорого','budget'],['Не тот район','district'],['Ремонт / состояние','ren'],['Далеко от метро','metro'],['Без причины','']];
- sheet(`<div class="sg"><div class="h"><b>Почему не подходит?</b>${incog?'Это инкогнито-поиск: квартира уйдёт в историю, но Марта не будет это запоминать':`Марта учтёт причину в следующих подборках для ${esc(gen(first(c)))} и похожих клиентов в Казани`}</div>${R.map(r=>`<button class="it" data-r="${r[1]}">${r[0]}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{
-  if(r==null||r==='x'){closeLayer();after&&after(false);return}closeLayer();const l=byId(lid),lab=r?R.find(x=>x[1]===r)[0].toLowerCase():'';
-  if(incog){m.rej=m.rej||{};m.rej[lid]=lab}else{decide(c,lid,'rej',lab);if(r)learned[r]=Math.min(2,(learned[r]||1)+.15)}
-  push(c.id,msg({t:'sys',text:`Отклонено: ${l.title}${lab?', '+lab:''}${incog?'':'. Марта учтёт'}`}),{top:false});renderList();hmBadge();after&&after(true);
- })}
+function rejectSheet(c,lid,m,after){const incog=!!(m&&m.incog),l=byId(lid);   // без вопроса о причине — просто убираем
+ if(incog){m.rej=m.rej||{};m.rej[lid]=''}else decide(c,lid,'rej','');
+ push(c.id,msg({t:'sys',text:`Отклонено: ${l.title}`}),{top:false});renderList();hmBadge();after&&after(true)}
 // статус квартиры для клиента: sent / q (в очереди) / rej / null (решения нет)
 function stOf(c,lid,m){if(c.msgs.some(y=>y.t==='photo'&&y.lid===lid))return'sent';if((c.queue||[]).includes(lid))return'q';if(c.dec&&c.dec[lid]&&c.dec[lid].s==='rej')return'rej';if(m&&m.rej&&m.rej[lid]!=null)return'rej';return null}
 const newOf=c=>(c.sel||[]).filter(x=>!stOf(c,x.id));
@@ -1053,10 +1049,11 @@ async function realSearch(c,v,incog,quiet,o={}){
  const ff=o.f||c.srcF;try{await api('/api/match',{body:{text:v,chat:c.tid,quiet:!!quiet,reset:!!o.reset,...(ff?{f:ff}:{})}})}catch(er){toast(mErrText(er));return}
  if(!quiet)push(c.id,msg({t:'note',text:'Подбор: '+v,ts:Date.now()}),{top:false});c.watch=true;refreshHead();
  realWatch(c,{at:Date.now(),n:N,p:0},prev)}
-function setPick(c,j){const l=j.last;if(l&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);c.dec=l.dec||{};c.seen=l.seen||0;if(!c.reqText)c.reqText=l.text}
+function setPick(c,j){const l=j.last,pv=c.pkv,pids=new Set(c.lastMatch?c.lastMatch.items.map(x=>x.id):[]);if(!l&&c.lastMatch){c.lastMatch=null}if(l&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);c.dec=l.dec||{};c.seen=l.seen||0;if(!c.reqText)c.reqText=l.text}
  c.pkv=((l&&l.ver)||0)+'.'+(j.client?j.client.notes.length:0)+(j.client&&j.client.watch?'w':'');
  if(j.client){c.client=j.client;c.watch=!!j.client.watch;if(j.client.req)c.reqText=j.client.req;realNotes(c)}
  if(j.queue){const was=c.q;c.q=j.queue;if(j.queue.error&&(!was||was.error!==j.queue.error))toast(j.queue.error)}
+ if(pv&&pv!==c.pkv&&c.lastMatch&&c.lastMatch.items.some(x=>!pids.has(x.id))){const P=$('#layer .panel');if(P&&P.dataset.cid===c.id&&P._live)P._live(c.lastMatch)}
  if(openId===c.id){hmBadge();qbar()}}
 function realWatch(c,run,prev){c.busy=true;
  const m=push(c.id,msg({t:'search',real:true,title:'Ищу квартиры: '+esc(first(c)),doneTitle:'Подбор готов: '+esc(first(c)),shown:[],N:run.n||0}),{top:false});m.goal=run.p||.02;realAnim(c,m);
@@ -1103,13 +1100,11 @@ function realCard0(x,c,st,hist){const f=x.flat,ph=f.photos||[];
  <div class="mparts">${x.parts?['loc','comp','flat'].map(k=>`<span class="${x.parts[k]<60?'lo':''}" title="${PART[k]}" aria-label="${PART[k]} ${x.parts[k]}">${MIC[k]}${x.parts[k]}</span>`).join(''):''}${fIcons(f)}</div>
  <div class="spec" hidden>${['loc','comp','flat'].filter(k=>x.whys&&x.whys[k]).map(k=>`<p class="mwhy"><i title="${PART[k]}">${MIC[k]}</i><span>${esc(x.whys[k])}</span></p>`).join('')}${sp.map(r=>`<div><span>${r[0]}</span>${esc(r[1])}</div>`).join('')}${f.about?`<div><span>Описание</span>${esc(f.about)}</div>`:''}</div></div>${foot}</div>`}
 const REJR=[['Дорого'],['Не тот район'],['Ремонт / состояние'],['Далеко от метро'],['Без причины','']];
-function realReject(c,id,after){sheet(`<div class="sg"><div class="h"><b>Почему не подходит?</b>Квартира уйдёт в историю подборки ${esc(first(c))}</div>${REJR.map((x,i)=>`<button class="it" data-r="${i}">${x[0]}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,async r=>{
- closeLayer();if(r==null||r==='x'){after&&after();return}const lab=REJR[+r][1]===''?'':REJR[+r][0].toLowerCase();
- try{const j=await api('/api/chats/'+c.tid+'/pick/reject',{body:{id,r:lab}});c.dec=j.dec;c.q=j.queue;toast('Отклонено'+(lab?': '+lab:''));hmBadge();qbar()}catch(er){toast(mErrText(er))}after&&after()})}
+function realReject(c,id,after){(async()=>{try{const j=await api('/api/chats/'+c.tid+'/pick/reject',{body:{id,r:''}});c.dec=j.dec;c.q=j.queue;toast('Отклонено');hmBadge();qbar()}catch(er){toast(mErrText(er))}after&&after()})()}
 function realCard(x,c,st,hist){return realCard0(x,c,st,hist).replace(/^(\s*<div class="pc\b[^"]*")/,`$1 data-pid="${x.id}"`)}
-const topOf=r=>r&&r.total>50?' — самые подходящие из '+r.total:'';
+const topOf=()=>'';
 const PG=20; // квартир на странице подборки: больше — по кнопке «Загрузить ещё» (на телефоне иначе тормозит)
-function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let tab=st0.tab||'new',sort=st0.sort||'pct',view=st0.view||'list',lim=st0.lim||PG;
+function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let tab=st0.tab||'new',sort=st0.sort||localStorage.getItem('marta-psort')||'pct',view=st0.view||'list',lim=st0.lim||PG;
  // разовая подборка (inc — её сообщение в чате): свои «Новое»/«История»; отправленные идут в общую историю клиента,
  // отказы остаются только здесь. Чат подменяем «видом» с решениями этой подборки
  const INC=c&&st0.inc||null,base=c;
@@ -1130,7 +1125,7 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
   if(e.target.closest('[data-more]')){lim+=PG;redraw(root);return}
   const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;lim=PG;root.querySelector('.inner').innerHTML=draw();galSync(root);mapUp(root);return}
   if(e.target.closest('[data-view]')){view=view==='map'?'list':'map';root.querySelector('.inner').innerHTML=draw();galSync(root);mapUp(root);return}
-  const sv=e.target.closest('[data-sortv]');if(sv){sort=sv.dataset.sortv;lim=PG;root.querySelector('.sortm')?.remove();root.querySelector('.inner').innerHTML=draw();galSync(root);return}
+  const sv=e.target.closest('[data-sortv]');if(sv){sort=sv.dataset.sortv;try{localStorage.setItem('marta-psort',sort)}catch(e){}lim=PG;root.querySelector('.sortm')?.remove();root.querySelector('.inner').innerHTML=draw();galSync(root);return}
   const smb=e.target.closest('[data-sortm]');if(smb){const old=root.querySelector('.sortm');if(old){old.remove();return}const rc=smb.getBoundingClientRect(),pr=root.getBoundingClientRect();
    root.insertAdjacentHTML('beforeend',`<div class="sortm" role="menu" style="top:${rc.bottom-pr.top+6}px;right:${pr.right-rc.right}px">${[['pct','По совпадению'],['date','По дате']].map(o=>`<button role="menuitemradio" aria-checked="${sort===o[0]}" data-sortv="${o[0]}"><span>${o[1]}</span>${sort===o[0]?'<b>✓</b>':''}</button>`).join('')}</div>`);return}
   root.querySelector('.sortm')?.remove();
@@ -1143,15 +1138,22 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
    catch(er){sb.disabled=false;sb.textContent='Отправить';toast(mErrText(er))}}});
  const P=$('#layer .panel');P.classList.add('tall','pkp');galSync(P);mapUp(P);
  if(c){P.dataset.real='1';P._redraw=()=>redraw(P);
+  // слежка нашла новые квартиры, пока подборка открыта, — они встают на свои места по выбранной сортировке
+  if(!INC){P.dataset.cid=base.id;P._live=nm=>{const b=P.querySelector('.bd'),sc=b?b.scrollTop:0;realResults(base,nm,{tab,sort,seen:seen0,snap:new Set([...snap,...nm.items.filter(x=>!rSt(base,x.id)).map(x=>x.id)]),view,mv,lim});const b2=$('#layer .panel .bd');if(b2)b2.scrollTop=sc}}
   if(!INC){c.seen=Date.now();api('/api/chats/'+c.tid+'/pick/seen',{body:{}}).catch(()=>{})}hmBadge()}}
 // отказ в разовой подборке: только в ней самой — в основную подборку и в обучение Марты не идёт
-function incReject(c,inc,id,after){sheet(`<div class="sg"><div class="h"><b>Почему не подходит?</b>Квартира уйдёт в историю разовой подборки. В основную подборку ${esc(first(c))} отказ не попадёт</div>${REJR.map((x,i)=>`<button class="it" data-r="${i}">${x[0]}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{
- closeLayer();if(r!=null&&r!=='x'){const lab=REJR[+r][1]===''?'':REJR[+r][0].toLowerCase();inc.idec[id]={s:'rej',at:Date.now(),...(lab?{r:lab}:{})};toast('Отклонено'+(lab?': '+lab:''))}after&&after()})}
+function incReject(c,inc,id,after){inc.idec[id]={s:'rej',at:Date.now()};toast('Отклонено');after&&after()}
 // просмотр фото из переписки
 document.addEventListener('click',e=>{const im=e.target.closest('[data-gv]');if(!im)return;const [mid,ix]=im.dataset.gv.split(':');const c=C[openId];if(!c)return;
  const m=c.msgs.find(x=>String(x.id)===mid);if(!m)return;const grp=[m];if(m.g)for(let i=c.msgs.indexOf(m)+1;i<c.msgs.length&&c.msgs[i].img&&c.msgs[i].g===m.g&&c.msgs[i].t===m.t;i++)grp.push(c.msgs[i]);
  const v=document.createElement('div');v.className='gview';v.innerHTML=`<button class="gx" aria-label="Закрыть">✕</button><div class="galw" style="flex:1;display:flex;margin:0"><div class="gal" data-gal style="flex:1">${grp.map(x=>`<div class="gi"><img alt="Фото" loading="lazy" decoding="async" src="${esc(x.img)}"></div>`).join('')}</div>${grp.length>1?`<span class="gn">${+ix+1} / ${grp.length}</span><div class="gd">${grp.map((_,i)=>`<i class="${i==ix?'ga':''}"></i>`).join('')}</div>`:''}</div>`;
  document.body.appendChild(v);const g=v.querySelector('.gal');g.scrollLeft=g.clientWidth*ix;galSync(v);v.onclick=ev=>{if(ev.target.closest('.gnav'))return;if(ev.target.closest('.gx')||!ev.target.closest('img'))v.remove()}});
+// настройки Марты для риелтора (в чате с Мартой): через сколько дней убирать из подборок старые объявления собственников
+document.addEventListener('click',async e=>{if(!e.target.closest('#mcfg'))return;let cfg={oldDays:5};try{cfg=(await api('/api/me/cfg')).cfg}catch(er){toast(mErrText(er));return}
+ const D=[1,2,3,5,7,14,30,0];
+ sheet(`<div class="sg"><div class="h"><b>Убирать из подборок старые объявления</b>Квартиры собственников с Авито, ЦИАН, Яндекса и Юлы, опубликованные раньше этого срока, Марта сама удаляет из «Новое». Отправленные и уже решённые остаются в истории, наши объекты и Кейби не трогаются</div>${D.map(d=>`<button class="it${cfg.oldDays===d?' bold':''}" data-r="${d}">${d?'Старше '+d+' '+plural(d,'дня','дней','дней'):'Не удалять'}${cfg.oldDays===d?' ✓':''}</button>`).join('')}</div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,async r=>{closeLayer();if(r==null||r==='x')return;
+  try{const j=await api('/api/me/cfg',{body:{oldDays:+r}});const d=j.cfg.oldDays;push('marta',msg({t:'marta',html:d?`Буду убирать из подборок объявления собственников старше ${d} ${plural(d,'дня','дней','дней')}.${j.removed?` Сейчас убрала ${j.removed} ${plural(j.removed,'квартиру','квартиры','квартир')}.`:''}`:'Хорошо, старые объявления из подборок убирать не буду.'}));
+   for(const c of Object.values(C))if(c.real&&c.lastMatch)api('/api/chats/'+c.tid+'/pick').then(x=>setPick(c,x)).catch(()=>{})}catch(er){toast(mErrText(er))}})});
 // фото квартиры в карточке — по нажатию во весь экран, целиком, с листанием
 document.addEventListener('click',e=>{const im=e.target.closest('.pc .gal img');if(!im||im.closest('.gview'))return;const g=im.closest('[data-gal]'),imgs=[...g.querySelectorAll('img')],ix=imgs.indexOf(im);
  const urls=imgs.map(x=>x.getAttribute('src')||x.dataset.src).filter(Boolean);if(!urls.length)return;
@@ -1533,6 +1535,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  <div class="kvf"><label for="mPo">Цена OpenAI, $ за 1 млн исходящих токенов</label><input id="mPo" inputmode="decimal" autocomplete="off" value="${st.priceOut}"></div>
  <div class="kvf"><label for="mUr">Курс доллара, ₽</label><input id="mUr" inputmode="decimal" autocomplete="off" value="${st.usdRub}"></div>
  <div class="kvf"><label for="mDt">Дневной лимит токенов платформы на сотрудника (1 токен = 1000 токенов OpenAI), 0 без лимита</label><input id="mDt" inputmode="numeric" autocomplete="off" value="${st.dayTok||0}"></div>
+ <div class="kvf"><label for="mTtl">Удалять подборку, если с клиентом не было переписки, часов (0 — не удалять)</label><input id="mTtl" inputmode="numeric" autocomplete="off" value="${st.pickTtlH!=null?st.pickTtlH:48}"></div>
  <button class="tgb" type="submit" style="margin:10px 0 4px">Сохранить настройки</button></form><small class="tgh">Ключи хранятся только на сервере Марты и не показываются целиком. В CRM передаётся только ключ доступа к квартирам — контакты собственников Марта не получает</small>
 </div><div data-sec="pr">${['loc','comp','flat'].map(k=>`<div class="grp"><div class="kv"><span>${PART[k]}</span><span>${SRC[M.prompts[k].src]}</span></div><textarea class="adm-ta" data-pr="${k}" aria-label="Промпт: ${PART[k]}">${esc(M.prompts[k].text)}</textarea><div class="btnrow" style="padding-bottom:10px"><button class="tgb" data-prs="${k}">Сохранить</button>${M.prompts[k].src==='marta'?`<button class="tgb g" data-prr="${k}">Вернуть ${M.prompts[k].text&&'из CRM / стандартный'}</button>`:''}</div></div>`).join('')}<small class="tgh">К каждому промпту автоматически дописывается «Карта знаний». Пустой промпт или «Вернуть» — берётся промпт из CRM, а если его нет — стандартный</small>
  </div><div data-sec="stats"><h3>Использование</h3><div class="grp"><div class="kv"><span>Подборов сегодня</span><span>${M.log.filter(x=>new Date(x.at).toISOString().slice(0,10)===td).length}</span></div><div class="kv"><span>Запросов к ИИ сегодня</span><span>${today&&today.d===td?today.calls+', '+fmtK(today.in+today.out)+' токенов':'0'}</span></div><div class="kv"><span>За 14 дней</span><span>${tot.c}, ${fmtK(tot.t)} токенов</span></div>${M.geo?`<div class="kv"><span>Поиск адресов на карте</span><span>${esc(geoTxt(M.geo))}</span></div>`:''}</div>
@@ -1541,7 +1544,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  B.addEventListener('input',()=>{MDIRTY=true});
  const save=async(body,msg)=>{try{await api('/api/admin/marta',{body});toast(msg);MDIRTY=false;renderMarta()}catch(er){toast(er.message)}};
  $('#mSync').onclick=async e=>{e.target.disabled=true;e.target.textContent='Обновляю…';try{const j=await api('/api/admin/marta/sync',{body:{}});toast(j.error?'CRM: '+j.error:'Квартир из CRM: '+j.count)}catch(er){toast(er.message)}MDIRTY=false;renderMarta()};
- $('#mSet').onsubmit=e=>{e.preventDefault();const b={model:$('#mMd').value,crmUrl:$('#mCu').value,priceIn:$('#mPi').value,priceOut:$('#mPo').value,usdRub:$('#mUr').value,dayTok:$('#mDt').value};if($('#mOk').value.trim())b.openaiKey=$('#mOk').value.trim();if($('#mCt').value.trim())b.crmToken=$('#mCt').value.trim();save(b,'Настройки Марты сохранены')};
+ $('#mSet').onsubmit=e=>{e.preventDefault();const b={model:$('#mMd').value,crmUrl:$('#mCu').value,priceIn:$('#mPi').value,priceOut:$('#mPo').value,usdRub:$('#mUr').value,dayTok:$('#mDt').value,pickTtlH:$('#mTtl').value};if($('#mOk').value.trim())b.openaiKey=$('#mOk').value.trim();if($('#mCt').value.trim())b.crmToken=$('#mCt').value.trim();save(b,'Настройки Марты сохранены')};
  B.querySelectorAll('[data-stp]').forEach(x=>x.onclick=()=>{ASTP=x.dataset.stp;renderMarta()});
  B.querySelectorAll('[data-prs]').forEach(x=>x.onclick=()=>{const k=x.dataset.prs;save({prompts:{[k]:B.querySelector(`[data-pr="${k}"]`).value}},'Промпт сохранён')});
  B.querySelectorAll('[data-prr]').forEach(x=>x.onclick=()=>save({prompts:{[x.dataset.prr]:''}},'Промпт возвращён'))}

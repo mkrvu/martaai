@@ -223,15 +223,14 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     save();
     if (!r.ok) return { ok: false, error: r.error };
     const by = new Map(crm.objects.map((o) => [o.id, o]));
-    // в подборку — только PICK_MAX самых подходящих
+    // в подборку — все подходящие, без ограничения числа
     const all = r.items.filter((i) => by.has(i.id)).sort((x, y) => y.score - x.score);
-    const items = all.slice(0, PICK_MAX).map((i) => ({ ...i, flat: card(by.get(i.id), base) }));
+    const items = all.map((i) => ({ ...i, flat: card(by.get(i.id), base) }));
     return { ok: true, total: all.length, range: r.range, inRange: r.inRange, evaluated: r.evaluated, items, places: r.places, notFound: r.notFound, who: r.who, wish: r.wish, ms: r.ms };
   }
 
   // квартиры копятся в подборке клиента: новые добавляются, уже найденные остаются вместе с решениями по ним
   // reset: «сделать подборку заново» — квартиры без решения убираем, история (отправленные и отклонённые) остаётся
-  const PICK_MAX = +process.env.PICK_MAX || 50;   // квартир без ответа в подборке одновременно
   function mergePick(uid, chat, out, text, base, watch, reset) {
     const u = db.picks[uid] = db.picks[uid] || {}, old = u[chat], now = Date.now();
     if (!out.ok) { if (watch) return 0; u[chat] = old ? { ...old, err: out.error, errAt: now } : { at: now, text, res: out, sent: [], err: out.error, errAt: now }; return 0; }
@@ -241,12 +240,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const had = new Set(by.keys());
     for (const it of out.items) by.set(it.id, { ...it, added: (by.get(it.id) || {}).added || now });
     const keep = old ? { sent: old.sent || [], seen: old.seen || 0, dec: old.dec || {}, base: old.base } : { sent: [], seen: 0, dec: {} };
-    // без ответа остаются только PICK_MAX лучших; отправленные и отклонённые — история, их не трогаем
-    let k = 0;
-    const items = [...by.values()].sort((x, y) => y.score - x.score).filter((x) => keep.dec[x.id] || keep.sent.includes(x.id) || ++k <= PICK_MAX);
+    const items = [...by.values()].sort((x, y) => y.score - x.score);
     const fresh = items.filter((x) => !had.has(x.id));
     mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
-    try { prefetch(items.filter((x) => !keep.dec[x.id] && !keep.sent.includes(x.id)).map((x) => x.id)); } catch (e) { console.error('фото заранее:', e.message); }
+    try { prefetch(items.filter((x) => !keep.dec[x.id] && !keep.sent.includes(x.id)).slice(0, 60).map((x) => x.id)); } catch (e) { console.error('фото заранее:', e.message); }
     if (watch) u[chat] = { ...old, ...keep, res: { ...old.res, items }, wat: now, wn: fresh.length, ver: (old.ver || 0) + 1 };
     else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
     return fresh.length;
@@ -292,6 +289,46 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     save(); if (n) console.log('Слежка выключена в 21:00 для чатов:', n);
   }
   setInterval(watchOff, 60e3).unref(); setTimeout(watchOff, 5000).unref();
+  // ---------- уборка подборок ----------
+  // настройки риелтора (в чате с Мартой): объявления собственников старше oldDays дней убираются из «Новое»
+  const ucfg = (uid) => { db.ucfg = db.ucfg || {}; const c = db.ucfg[uid] = db.ucfg[uid] || {}; if (c.oldDays == null) c.oldDays = 5; return c; };
+  function sweepOld(onlyUid) {
+    const by = new Map(crm.objects.map((o) => [o.id, o])); let n = 0;
+    for (const [uid, all] of Object.entries(db.picks || {})) {
+      if (onlyUid != null && String(uid) !== String(onlyUid)) continue;
+      const days = +ucfg(uid).oldDays || 0; if (!days) continue;
+      const q = db.queues[uid] || {};
+      for (const [chat, pk] of Object.entries(all)) {
+        if (!pk || !pk.res || !pk.res.ok) continue;
+        const dec = pk.dec || {}, sent = pk.sent || [], qq = q[chat];
+        const old = (x) => { if (dec[x.id] || sent.includes(x.id) || (qq && (qq.items.includes(x.id) || (qq.cur && qq.cur.id === x.id)))) return false;
+          const o = by.get(x.id), f = x.flat || {}, src = (o && o.src) || f.src;
+          if (!SOBY.has(src)) return false;
+          const t = Date.parse((o && (o.created || o.updated)) || f.created || f.updated || 0); return !!t && Date.now() - t > days * 864e5; };
+        const keep = pk.res.items.filter((x) => !old(x));
+        if (keep.length !== pk.res.items.length) { n += pk.res.items.length - keep.length; pk.res = { ...pk.res, items: keep }; pk.ver = (pk.ver || 0) + 1; bump && bump(uid); }
+      }
+    }
+    if (n) save(); return n;
+  }
+  // подборка удаляется, если с клиентом не переписывались pickTtlH часов (настройка админа, по умолчанию 48; 0 — не удалять)
+  const lastTalk = (uid, chat) => { const ch = (db.chats[uid] || {})[chat], pk = (db.picks[uid] || {})[chat]; let t = (pk && pk.at) || 0;
+    for (const x of (ch && ch.msgs) || []) if (x.d) t = Math.max(t, x.d * 1000); return t; };
+  function sweepIdle() {
+    const h = S.pickTtlH == null ? 48 : +S.pickTtlH; if (!h) return 0; let n = 0;
+    for (const [uid, all] of Object.entries(db.picks || {})) for (const chat of Object.keys(all)) {
+      const t = lastTalk(uid, chat); if (!t || Date.now() - t <= h * 36e5) continue;
+      if (RUN.has(uid + ':' + chat)) continue;
+      const q = (db.queues[uid] || {})[chat]; if (q && (q.cur || q.items.length)) continue;   // идёт отправка — не трогаем
+      delete all[chat]; n++;
+      const cl = (db.clients[uid] || {})[chat]; if (cl) { cl.watch = false; note(cl, 'off', 'Подборка удалена: с клиентом не было переписки больше ' + h + ' ч. Запустите подбор заново, если клиент вернётся'); }
+      bump && bump(uid);
+    }
+    if (n) { save(); console.log('Удалено подборок без переписки:', n); } return n;
+  }
+  setInterval(() => { try { sweepOld(); sweepIdle(); } catch (e) { console.error('уборка подборок:', e.message); } }, 10 * 60e3).unref();
+  setTimeout(() => { try { sweepOld(); sweepIdle(); } catch (e) { console.error('уборка подборок:', e.message); } }, 20e3).unref();
+
   // кратко для списка чатов: сколько квартир без решения, следит ли Марта, версия подборки
   function pickInfo(uid, chat) {
     const pk = (db.picks[uid] || {})[chat], cl = (db.clients[uid] || {})[chat];
@@ -533,6 +570,12 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         return send(res, 200, { ok: true }, req), true;
       }
       if (p === '/api/tokens') return send(res, 200, tokState(a.user.id), req), true;
+      if (p === '/api/me/cfg') {
+        const c = ucfg(a.user.id);
+        if (req.method === 'POST') { const b = await body(req); if (b.oldDays != null) { const v = +b.oldDays; if (!(v >= 0 && v <= 365)) return send(res, 400, { error: 'От 0 до 365 дней' }, req), true; c.oldDays = Math.round(v); }
+          save(); const n = sweepOld(a.user.id); return send(res, 200, { cfg: c, removed: n }, req), true; }
+        return send(res, 200, { cfg: c }, req), true;
+      }
       if (p === '/api/match' && req.method === 'POST') {
         const b = await body(req), text = short(b.text, 2000), budget = +b.budget || null;
         if (!text) return send(res, 400, { error: 'Опишите запрос клиента' }, req), true;
@@ -762,7 +805,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         const days = Object.keys(db.aiUsage).sort().slice(-14).map((d) => ({ d, ...db.aiUsage[d] }));
         const eff = (st) => S.prompts[st] ? 'marta' : crm.prompts[st] ? 'crm' : 'default';
         return send(res, 200, {
-          settings: { crmUrl: crmBase(), crmToken: S.crmToken ? '••••' + S.crmToken.slice(-4) : '', openaiKey: S.openaiKey ? '••••' + S.openaiKey.slice(-4) : '', model: S.model, priceIn: +S.priceIn, priceOut: +S.priceOut, usdRub: +S.usdRub, dayTok: +S.dayTok || 0, userTok: S.userTok || {} },
+          settings: { crmUrl: crmBase(), crmToken: S.crmToken ? '••••' + S.crmToken.slice(-4) : '', openaiKey: S.openaiKey ? '••••' + S.openaiKey.slice(-4) : '', model: S.model, priceIn: +S.priceIn, priceOut: +S.priceOut, usdRub: +S.usdRub, dayTok: +S.dayTok || 0, pickTtlH: S.pickTtlH == null ? 48 : +S.pickTtlH, userTok: S.userTok || {} },
           tokToday: Object.fromEntries((db.users || []).map((u) => [u.id, tokState(u.id)])),
           spend: Object.entries(Object.assign(Object.fromEntries((db.users || []).map((u) => [u.id, {}])), db.aiUser)).map(([uid, m]) => { const u = (db.users || []).find((x) => String(x.id) === String(uid)); return { uid, name: u ? u.name : 'Удалённый сотрудник', login: u ? u.login : '', months: m }; }),
           crm: { count: crm.objects.length, withPhotos: crm.objects.filter((o) => (o.photos || []).length).length, bySrc: crm.objects.reduce((a, o) => { const k = o.src || 'crm'; a[k] = (a[k] || 0) + 1; return a; }, {}), warn: crm.errors || [], noPoint: crm.objects.filter((o) => o.lat == null).length, stations: crm.stations.length, at: sync.at, error: sync.error, busy: sync.busy },
@@ -779,6 +822,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         if (typeof b.model === 'string' && b.model.trim()) S.model = b.model.trim().slice(0, 60);
         for (const k of ['priceIn', 'priceOut', 'usdRub']) if (b[k] != null && b[k] !== '') { const v = +String(b[k]).replace(',', '.'); if (!(v >= 0 && v < 100000)) return send(res, 400, { error: 'Цена и курс — числа, например 0.75 и 80' }, req), true; S[k] = v; }
         if (b.dayTok != null) { const v = b.dayTok === '' ? 0 : +String(b.dayTok).replace(/\s/g, ''); if (!(v >= 0 && v < 1e10)) return send(res, 400, { error: 'Лимит — число токенов платформы, например 2000, или 0 без лимита' }, req), true; S.dayTok = Math.round(v); }
+        if (b.pickTtlH != null) { const v = b.pickTtlH === '' ? 0 : +String(b.pickTtlH).replace(/\s/g, ''); if (!(v >= 0 && v <= 24 * 365)) return send(res, 400, { error: 'Часы — число, например 48, или 0, чтобы не удалять' }, req), true; S.pickTtlH = Math.round(v); try { sweepIdle(); } catch (e) {} }
         if (b.userTok && typeof b.userTok === 'object') for (const [uid, x] of Object.entries(b.userTok)) {
           if (!/^\d+$/.test(uid)) continue; S.userTok = S.userTok || {};
           if (x == null || x === '') delete S.userTok[uid];
