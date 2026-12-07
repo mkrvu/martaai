@@ -84,14 +84,18 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const tokLimit = (uid) => { const v = S.userTok && S.userTok[uid]; return v != null ? +v : +S.dayTok || 0; };
   const tokState = (uid) => { const lim = tokLimit(uid), used = Math.round(tokToday(uid).t / PT); return { used, limit: lim, over: !!lim && tokToday(uid).t >= lim * PT, reset: Date.parse(tokDay() + 'T00:00:00+04:00') + 864e5 }; };
   const OVER_TEXT = 'Дневной лимит токенов исчерпан. Подбор снова заработает в 23:00 по Москве или после того, как администратор увеличит лимит';
-  const matcher = require('./match')({
+  // подбор — эталонный код CRM (marta-podbor/core.js как есть, через переходник podbor.js);
+  // старый match.js остаётся только для «не предлагать …» в комментарии риелтора (исключение из уже собранной подборки)
+  const mOpts = {
     getSettings: () => ({ openaiKey: S.openaiKey, openaiBase: OPENAI_API, model: S.model || 'gpt-5.4-mini', geoApi: process.env.GEO_API || '',
       prompts: { loc: S.prompts.loc || crm.prompts.loc || null, comp: S.prompts.comp || crm.prompts.comp || null, flat: S.prompts.flat || crm.prompts.flat || null } }),
     getPool: () => crm.objects,
     getStations: () => crm.stations,
     onUsage: (u) => { const d = db.aiUsage[day()] = db.aiUsage[day()] || { calls: 0, in: 0, out: 0 }; d.calls++; d.in += u.prompt_tokens || 0; d.out += u.completion_tokens || 0;
       const st = UALS.getStore(); if (st) { const x = mon(st.uid); x.calls++; x.in += u.prompt_tokens || 0; x.out += u.completion_tokens || 0; tokToday(st.uid).t += (u.prompt_tokens || 0) + (u.completion_tokens || 0); } },
-  });
+  };
+  const oldMatch = require('./match')(mOpts);
+  const matcher = Object.assign(require('./podbor')(mOpts), { excluded: (...a) => oldMatch.excluded(...a) });
   const sign = (f) => crypto.createHmac('sha256', db.settings.photoSecret).update(f).digest('hex').slice(0, 20);
   const photoUrl = (base, f) => `${base}/p/${f}?s=${sign(f)}`;
   const baseOf = (req) => (String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || req.headers['x-forwarded-host'] ? 'https' : 'http') + '://' + String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
