@@ -267,7 +267,8 @@ button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .bi b{font-size:15.5px;font-weight:600}.bi .bp{font-size:15px;font-weight:700}.bi .ba,.bi .bs{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bi .bs i{font-style:normal;background:rgba(255,255,255,.08);border-radius:5px;padding:0 5px;margin-left:4px}.pmap{flex:1;min-height:320px}.pmap .leaflet-control-zoom{border:0;box-shadow:0 2px 8px rgba(0,0,0,.3)}.pmap .leaflet-control-zoom a{background:#2c2c2e;color:#fff;border-color:#3a3a3c}.pmap.leaflet-container{background:#242426;font:inherit}html[data-theme=light] .pmap.leaflet-container{background:#e8e8ea}
 .pmap .leaflet-control-attribution{font-size:10px;background:rgba(0,0,0,.45);color:#ccc}.pmap .leaflet-control-attribution a{color:#ddd}
-.mpin{background:none;border:0}.mpb{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--mc,#7c5cf0);cursor:pointer;color:#fff;font:600 13px/1 -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.35)}.mpb::after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--mc,#7c5cf0)}
+.mpin{background:none;border:0}.mplm{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:none}.mplm span{background:#2563EB;color:#fff;font-weight:700;font-size:12px;padding:4px 9px;border-radius:10px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.35)}.mplm i{width:12px;height:12px;border-radius:50%;background:#2563EB;border:2px solid #fff;margin-top:3px}
+.mpb{position:absolute;transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--mc,#7c5cf0);cursor:pointer;color:#fff;font:600 13px/1 -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:14px;box-shadow:0 0 0 1px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.35)}.mpb::after{content:'';position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--mc,#7c5cf0)}
 .mpb i{font-style:normal;font-weight:500;font-size:11px;opacity:.8}.mpb.snt{background:#2f9e57}.mpb.snt::after{border-top-color:#2f9e57}.mpb.rjd{background:#636366}.mpb.rjd::after{border-top-color:#636366}.leaflet-marker-icon:has(.mpb.mpsel){z-index:100000!important}.mdn{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;font:700 11px/1 -apple-system,system-ui,sans-serif;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);cursor:pointer;box-sizing:border-box}
 .mcl{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:#000;color:#fff;font:700 13px/1 -apple-system,system-ui,sans-serif;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.4);cursor:pointer;box-sizing:border-box}.mcl.big{min-width:42px;height:42px;border-radius:21px}
 .mpb .mpn{background:rgba(0,0,0,.28);border-radius:8px;padding:2px 6px;margin:-2px 2px -2px -3px}
@@ -851,20 +852,23 @@ function enqueue(c,lid){c.queue=c.queue||[];c.qg=c.qg||[];
  if(c.queue.includes(lid)||c.msgs.some(y=>y.t==='photo'&&y.lid===lid))return false;
  if(!c.qNext||Date.now()>=c.qNext){sendListing(c,lid);c.qNext=Date.now()+gap();qbar();return true}
  decide(c,lid,'q');c.queue.push(lid);c.qg.push(gap());if(c.queue.length===1)toast('В очереди: квартиры уйдут '+dat(first(c))+' по одной раз в 25–65 сек');qbar();return false}
-function qTick(){const t=Date.now();for(const id in C){const c=C[id];if(c.real)continue;if(c.queue&&c.queue.length&&t>=c.qNext){sendListing(c,qShift(c),true)}}qbar();if($('#qpl'))qList()}
+function qTick(){const t=Date.now();for(const id in C){const c=C[id];if(c.real)continue;if(c.queue&&c.queue.length&&t>=c.qNext){sendListing(c,qShift(c),true)}}qbar();if($('#qpl'))qList();if($('#rqpl'))realQList()}
 setInterval(qTick,1000);
+// очередь с сервера: in — мс до следующей отправки, считаем от часов телефона (часы сервера и телефона расходятся)
+function setQ(c,q){if(!q)return;q._at=Date.now();c.q=q}
+const qLeft=Q=>Math.max(0,Math.ceil(((Q.in!=null?Q.in:(Q.next||0)-Date.now())-(Q.in!=null?Date.now()-(Q._at||Date.now()):0))/1000));
 function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c.real?(c.q||{items:[]}):c;const qn=c&&c.real?Q.items.length+(Q.sending?1:0):(c&&c.queue||[]).length;if(!c||!qn){el.innerHTML='';return}
- const sec=c.real?(Q.sending?0:Math.max(0,Math.ceil((Q.next-Date.now())/1000))):Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=qn;
+ const sec=c.real?(Q.sending?0:qLeft(Q)):Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=qn;
  if(c.real&&Q.paused){const ph=`<div class="qbar err"><span class="qi">⚠️</span><div class="qt" data-q="open" role="button" tabindex="0" title="${esc(Q.error||'')}">Отправка остановлена: квартира дошла не целиком</div><button data-q="retry" title="Дослать недостающее и продолжить">Дослать</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;if(el.dataset.p!=='1'||!el.firstChild){el.innerHTML=ph;el.dataset.p='1'}return}
  if(el.dataset.p==='1'){el.innerHTML='';el.dataset.p=''}
  const snd=c.real&&Q.sending,rest=c.real?Q.items.length:n,mode=snd?(rest?'s2':'s1'):'w';
  const txt=snd?(rest?`Отправляю квартиру, в очереди ещё ${rest}`:'Отправляю квартиру клиенту…'):`Очередь ${n}, следующая через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
- const html=`<div class="qbar"><span class="qi">${snd?'📤':'🕓'}</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать подборку">${txt}</div>${mode==='w'?'<button data-q="now" title="Отправить следующую сейчас">Сейчас</button>':''}${mode!=='s1'?'<button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button>':''}</div>`;
+ const html=`<div class="qbar"><span class="qi">${snd?'📤':'🕓'}</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">${txt}</div>${mode==='w'?'<button data-q="now" title="Отправить следующую сейчас">Сейчас</button>':''}${mode!=='s1'?'<button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button>':''}</div>`;
  if(el.dataset.k!==mode){el.innerHTML='';el.dataset.k=mode}
  if(!el.firstChild){el.innerHTML=html}else{const q=el.querySelector('.qt');if(q&&q.textContent!==txt)q.textContent=txt}}
 $('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
- if(c.real){const k=b.dataset.q;if(k==='open'){realResults(c,c.lastMatch);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{c.q=j.queue;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
+ if(c.real){const k=b.dataset.q;if(k==='open'){realQueue(c);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{setQ(c,j.queue);if(j.dec)c.dec=j.dec;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
  if(b.dataset.q==='open'){queuePanel(c);return}
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,qShift(c),true)}
  if(b.dataset.q==='cancel')cancelQueue(c);
@@ -878,6 +882,23 @@ function qList(){const el=$('#qpl'),c=C[el&&el.dataset.c];if(!el||!c)return;cons
  if(!q.length){el.innerHTML='<div class="empty" style="padding:26px 0">Очередь пуста</div>';return}
  let t=c.qNext;el.innerHTML=q.map((lid,i)=>{if(i)t+=(c.qg[i-1]||45000);const l=byId(lid),sec=Math.max(0,Math.ceil((t-Date.now())/1000));
   return`<div class="qrow"><div class="ph">${room(l.seed)}</div><div class="qi2"><b>${esc(l.title)}</b><span>${rub(l.price)}</span><small>${i?'≈ ':''}через ${mmss(sec)}</small></div><button class="sbtn g" data-unq="${lid}">Убрать</button></div>`}).join('')}
+// очередь настоящего чата: что отправляется сейчас и что дальше, с таймерами; «Убрать» — квартира считается отклонённой
+function qFlat(c,id){const x=c.lastMatch&&c.lastMatch.items.find(y=>y.id===id);return x&&x.flat}
+function realQList(){const el=$('#rqpl'),c=el&&C[el.dataset.c];if(!el||!c)return;const Q=c.q||{items:[]};
+ if(!Q.items.length&&!Q.sending){el.innerHTML='<div class="empty" style="padding:26px 0">Очередь пуста</div>';return}
+ const row=(id,i,t)=>{const f=typeof id==='number'?qFlat(c,id):null,ph=f&&f.photos&&f.photos[0];
+  return`<div class="qrow"><div class="ph">${ph?`<img src="${esc(ph)}" alt="" style="width:100%;height:100%;object-fit:cover">`:''}</div><div class="qi2"><b>${f?esc(f.addr||'Квартира'):typeof id==='number'?'Квартира '+id:'Пересланное сообщение'}</b><span>${f&&f.price?rub(f.price):''}</span><small>${t}</small></div>${i>=0&&typeof id==='number'?`<button class="sbtn g" data-rqx="${id}">Убрать</button>`:''}</div>`};
+ const s0=qLeft(Q);let h='';
+ if(Q.paused)h+=`<p class="qhint" style="color:#e5484d">${esc(Q.error||'Отправка остановлена')}</p>`;
+ if(Q.sending)h+=row(Q.sending==='fw'?null:Q.sending,-1,Q.paused?'остановлена':'отправляется сейчас…');
+ h+=Q.items.map((id,i)=>{const sec=Q.paused?null:(Q.sending?45:s0)+i*45;return row(id,i,sec==null?'ждёт':(i||Q.sending?'≈ ':'')+'через '+mmss(sec))}).join('');
+ if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h}}
+function realQueue(c){panel('Очередь, '+esc(c.name),`<div class="bd"><p class="qhint">Квартиры уходят клиенту по одной раз в 25–65 сек, чтобы не выглядело как спам. Убранная из очереди квартира считается отклонённой и остаётся в истории подборки.</p><div id="rqpl" data-c="${c.id}"></div><div class="btnrow" style="margin-top:12px"><button class="bigbtn" data-rqa="now" style="background:#7c5cf0">Отправить сейчас</button><button class="bigbtn g" data-rqa="cancel">Отменить всё</button></div></div>`,async(e)=>{
+  const x=e.target.closest('[data-rqx]'),a=e.target.closest('[data-rqa]');if(!x&&!a)return;
+  const body=x?{act:'remove',id:+x.dataset.rqx}:{act:a.dataset.rqa==='now'?(c.q&&c.q.paused?'retry':'now'):'cancel'};
+  try{const j=await api('/api/chats/'+c.tid+'/queue',{body});setQ(c,j.queue);if(j.dec)c.dec=j.dec;$('#qbar').innerHTML='';qbar();hmBadge();realQList();
+   if(body.act==='cancel'){toast('Очередь отменена');closeLayer()}else if(body.act==='remove')toast('Убрано из очереди');
+   if(!c.q.items.length&&!c.q.sending)closeLayer()}catch(er){toast(mErrText(er))}});realQList()}
 function queuePanel(c){panel('Очередь, '+esc(c.name),`<div class="bd"><p class="qhint">Квартиры уходят ${esc(dat(first(c)))} по одной раз в 25–65 сек, чтобы не выглядело как спам. Убранная из очереди квартира считается отклонённой и остаётся в истории подборки.</p><div id="qpl" data-c="${c.id}"></div><div class="btnrow" style="margin-top:12px"><button class="bigbtn" data-qa="now" style="background:#7c5cf0">Отправить сейчас</button><button class="bigbtn g" data-qa="cancel">Отменить всё</button></div></div>`,(e)=>{
   const u=e.target.closest('[data-unq]');if(u){unqueue(c,+u.dataset.unq);qList();if(!c.queue.length)closeLayer();return}
   const a=e.target.closest('[data-qa]');if(!a)return;if(a.dataset.qa==='now'&&c.queue.length){sendListing(c,qShift(c),true);qbar();qList();if(!c.queue.length)closeLayer()}
@@ -1050,9 +1071,9 @@ async function realSearch(c,v,incog,quiet,o={}){
  if(!quiet)push(c.id,msg({t:'note',text:'Подбор: '+v,ts:Date.now()}),{top:false});c.watch=true;refreshHead();
  realWatch(c,{at:Date.now(),n:N,p:0},prev)}
 function setPick(c,j){const l=j.last,pv=c.pkv,pids=new Set(c.lastMatch?c.lastMatch.items.map(x=>x.id):[]);if(!l&&c.lastMatch){c.lastMatch=null}if(l&&l.res&&l.res.ok){c.lastMatch={...l.res,at:l.at,text:l.text};c.lsent=new Set(l.sent||[]);c.dec=l.dec||{};c.seen=l.seen||0;if(!c.reqText)c.reqText=l.text}
- c.pkv=((l&&l.ver)||0)+'.'+(j.client?j.client.notes.length:0)+(j.client&&j.client.watch?'w':'');
+ c.pver=l?l.ver||0:0;c.pkv=((l&&l.ver)||0)+'.'+(j.client?j.client.notes.length:0)+(j.client&&j.client.watch?'w':'');
  if(j.client){c.client=j.client;c.watch=!!j.client.watch;if(j.client.req)c.reqText=j.client.req;realNotes(c)}
- if(j.queue){const was=c.q;c.q=j.queue;if(j.queue.error&&(!was||was.error!==j.queue.error))toast(j.queue.error)}
+ if(j.queue){const was=c.q;setQ(c,j.queue);if(j.queue.error&&(!was||was.error!==j.queue.error))toast(j.queue.error)}
  if(pv&&pv!==c.pkv&&c.lastMatch&&c.lastMatch.items.some(x=>!pids.has(x.id))){const P=$('#layer .panel');if(P&&P.dataset.cid===c.id&&P._live)P._live(c.lastMatch)}
  if(openId===c.id){hmBadge();qbar()}}
 function realWatch(c,run,prev){c.busy=true;
@@ -1091,7 +1112,13 @@ async function realInit(c){if(c.pickInit)return;c.pickInit=true;
  try{const j=await api('/api/chats/'+c.tid+'/pick');setPick(c,j);
   if(j.running&&!c.busy)realWatch(c,j.running,j.last?Math.max(j.last.at||0,j.last.errAt||0):0)}catch(e){c.pickInit=false}}
 // пока чат открыт и есть очередь отправки — обновляем её состояние
-setInterval(()=>{const c=C[openId];if(!c||!c.real||!c.q||!(c.q.items.length||c.q.sending))return;api('/api/chats/'+c.tid+'/pick').then(j=>{setPick(c,j);const L=$('#layer .panel[data-real]');if(L&&L._redraw)L._redraw()}).catch(()=>{})},3000);
+// раз в 3 с — лёгкий запрос состояния очереди; подборку целиком перезапрашиваем и перерисовываем, только если она изменилась
+// (раньше каждые 3 с приходила вся подборка и панель рисовалась заново — всё подтормаживало)
+let qPoll=false;
+setInterval(()=>{const c=C[openId];if(qPoll||!c||!c.real||!c.q||!(c.q.items.length||c.q.sending||c.q.paused))return;qPoll=true;
+ api('/api/chats/'+c.tid+'/queue').then(async j=>{const was=c.q;setQ(c,j.queue);if(j.queue.error&&(!was||was.error!==j.queue.error))toast(j.queue.error);
+  if(j.ver!==c.pver){const p=await api('/api/chats/'+c.tid+'/pick');setPick(c,p);const L=$('#layer .panel[data-real]');if(L&&L._redraw&&L.dataset.cid===c.id)L._redraw()}
+  if(openId===c.id){hmBadge();qbar()}if($('#rqpl'))realQList()}).catch(()=>{}).finally(()=>{qPoll=false})},3000);
 function realCard0(x,c,st,hist){const f=x.flat,ph=f.photos||[];
  const sp=[['Адрес',f.addr],['Район',f.district],['Площадь',f.area?f.area+' м²'+(f.kitchen?', кухня '+f.kitchen+' м²':''):''],['Этаж',f.floor!=null?f.floor+(f.floors?' из '+f.floors:''):''],['Ремонт',REPR[f.repair]||f.repair],['Залог',f.deposit?rub(f.deposit):''],['КУ',f.ku?'включены':''],['Кому',f.whom]].filter(r=>r[1]);
  const d=c&&(c.dec||{})[x.id],rr=st==='rej'&&d&&d.r?', '+esc(d.r):'';
@@ -1100,7 +1127,7 @@ function realCard0(x,c,st,hist){const f=x.flat,ph=f.photos||[];
  <div class="mparts">${x.parts?['loc','comp','flat'].map(k=>`<span class="${x.parts[k]<60?'lo':''}" title="${PART[k]}" aria-label="${PART[k]} ${x.parts[k]}">${MIC[k]}${x.parts[k]}</span>`).join(''):''}${fIcons(f)}</div>
  <div class="spec" hidden>${['loc','comp','flat'].filter(k=>x.whys&&x.whys[k]).map(k=>`<p class="mwhy"><i title="${PART[k]}">${MIC[k]}</i><span>${esc(x.whys[k])}</span></p>`).join('')}${sp.map(r=>`<div><span>${r[0]}</span>${esc(r[1])}</div>`).join('')}${f.about?`<div><span>Описание</span>${esc(f.about)}</div>`:''}</div></div>${foot}</div>`}
 const REJR=[['Дорого'],['Не тот район'],['Ремонт / состояние'],['Далеко от метро'],['Без причины','']];
-function realReject(c,id,after){(async()=>{try{const j=await api('/api/chats/'+c.tid+'/pick/reject',{body:{id,r:''}});c.dec=j.dec;c.q=j.queue;toast('Отклонено');hmBadge();qbar()}catch(er){toast(mErrText(er))}after&&after()})()}
+function realReject(c,id,after){(async()=>{try{const j=await api('/api/chats/'+c.tid+'/pick/reject',{body:{id,r:''}});c.dec=j.dec;setQ(c,j.queue);toast('Отклонено');hmBadge();qbar()}catch(er){toast(mErrText(er))}after&&after()})()}
 function realCard(x,c,st,hist){return realCard0(x,c,st,hist).replace(/^(\s*<div class="pc\b[^"]*")/,`$1 data-pid="${x.id}"`)}
 const topOf=()=>'';
 const PG=20; // квартир на странице подборки: больше — по кнопке «Загрузить ещё» (на телефоне иначе тормозит)
@@ -1119,7 +1146,7 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
   return`${c?`<div class="trow"><div class="tabs" role="tablist" aria-label="Раздел"><button data-t="new" role="tab" aria-selected="${tab==='new'}" class="${tab==='new'?'sel':''}">Новое${nwOpen?'<span class="tcn">'+nwOpen+'</span>':''}</button><button data-t="hist" role="tab" aria-selected="${tab==='hist'}" class="${tab==='hist'?'sel':''}">История${hs.length?'<span class="tcn">'+hs.length+'</span>':''}</button></div><span class="trr">${view==='list'&&tab==='new'&&nw.length>1?`<button class="icb" data-sortm aria-label="Сортировка: ${sort==='pct'?'по совпадению':'по дате'}" title="Сортировка">${ICON.sort}</button>`:''}${list.length?`<button class="icb ${view==='map'?'icon':''}" data-view aria-label="${view==='map'?'Показать списком':'Показать на карте'}" title="${view==='map'?'Списком':'На карте'}">${view==='map'?ICON.list:ICON.map}</button>`:''}</span></div>`:`${list.length?`<div class="trow"><span></span><span class="trr"><button class="icb" data-view aria-label="${view==='map'?'Показать списком':'Показать на карте'}">${view==='map'?ICON.list:ICON.map}</button></span></div>`:''}`}${view==='map'&&list.length?`<div class="pmapw"><div class="pmap" id="pmap"></div><div class="pmcard" id="pmcard" hidden></div></div>`:''}<div class="bd" ${view==='map'&&list.length?'hidden':''}>${tab==='new'?head:''}${list.length?list.slice(0,lim).map(x=>realCard(x,c,rSt(c,x.id),tab==='hist')).join('')+(list.length>lim?`<button class="pmore" data-more>Загрузить ещё ${Math.min(PG,list.length-lim)} из ${list.length-lim}</button>`:''):`<div class="empty" style="padding:30px 0">${tab==='new'?(items.length?'Новых квартир нет — всё отправлено или отклонено. Запустите поиск ещё раз, чтобы Марта добавила новые':'Ничего не подошло больше чем на 50%. Попробуйте смягчить требования'):'Пока ничего не отправлено и не отклонено'}</div>`}</div>`};
  const curList=()=>{const nw=items.filter(x=>c?snap.has(x.id):true);return tab==='new'?nw:(c?items.filter(x=>rSt(c,x.id)):[])};
  let mv=st0.mv||null;
- const mapUp=P=>{if(view==='map'&&P.querySelector('#pmap'))pickMap(P,curList(),c,{keep:mv,sel:st0.msel,onMove:v=>{mv=v}})};
+ const mapUp=P=>{if(view==='map'&&P.querySelector('#pmap'))pickMap(P,curList(),c,{keep:mv,sel:st0.msel,places:m.places,onMove:v=>{mv=v}})};
  const redraw=P=>{if(view==='map'&&P._mapRefresh&&P.querySelector('#pmap')){P._mapRefresh();qbar();return}const b=P.querySelector('.bd'),sc=b?b.scrollTop:0;P.querySelector('.inner').innerHTML=draw();galSync(P);mapUp(P);const b2=P.querySelector('.bd');if(b2)b2.scrollTop=sc};
  panel(c?(INC?'Разовая подборка':'Подборка')+'<small class="pst">'+esc(c.name)+'</small>':'Подборка',draw(),async(e,root)=>{
   if(e.target.closest('[data-more]')){lim+=PG;redraw(root);return}
@@ -1133,7 +1160,7 @@ function realResults(c,m,st0){if(!m)return;c=c&&c.real?c:null;st0=st0||{};let ta
   const rj=e.target.closest('[data-lrej]');if(rj&&c){const sc=root.querySelector('.bd').scrollTop,back=()=>{realResults(base,m,{tab,sort,seen:seen0,snap,view,mv,lim,inc:INC});const b=$('#layer .panel .bd');if(b)b.scrollTop=sc};
    if(INC)incReject(base,INC,+rj.dataset.lrej,back);else realReject(c,+rj.dataset.lrej,back);return}
   const sb=e.target.closest('[data-lsend]');if(sb&&c){const id=+sb.dataset.lsend;sb.disabled=true;sb.textContent='Ставлю в очередь…';
-   try{const it=INC&&items.find(x=>x.id===id),j=await api('/api/chats/'+c.tid+'/listing',{body:{id,...(it?{inc:{score:it.score,parts:it.parts,whys:it.whys}}:{})}});base.q=j.queue;base.dec=base.dec||{};base.dec[id]={s:'q',at:Date.now()};
+   try{const it=INC&&items.find(x=>x.id===id),j=await api('/api/chats/'+c.tid+'/listing',{body:{id,...(it?{inc:{score:it.score,parts:it.parts,whys:it.whys}}:{})}});setQ(base,j.queue);base.dec=base.dec||{};base.dec[id]={s:'q',at:Date.now()};
     toast(base.q&&base.q.sending===id?'Отправляю клиенту, квартира в истории':'В очереди: квартиры уходят по одной раз в 25–65 сек, квартира в истории');redraw(root);qbar();hmBadge()}
    catch(er){sb.disabled=false;sb.textContent='Отправить';toast(mErrText(er))}}});
  const P=$('#layer .panel');P.classList.add('tall','pkp');galSync(P);mapUp(P);
@@ -1315,9 +1342,15 @@ async function pickMap(P,list,c,o={}){const box=P.querySelector('#pmap'),cardEl=
    const out=[];if(far){for(const h of H)if(h.g.some(x=>x.id===sel))out.push(addM(h))}
    else{const b=map.getBounds().pad(.3);for(const h of H)if(b.contains(h.ll))out.push(addM(h))}
    lay.clearLayers();for(const m of out)lay.addLayer(m)}}
+ // места клиента, найденные на карте (привязки: улица целиком, дом, место; ЖК) — видно, от чего считалось расположение (как в CRM)
+ const plc=(o.places||[]).filter(p=>p&&Array.isArray(p.ll)&&(p.role==='anchor'||p.role==='complex'));
+ if(plc.length){const pl=LF.layerGroup().addTo(map);
+  for(const p of plc)if(Array.isArray(p.line))p.line.forEach(sg=>{if(Array.isArray(sg)&&sg.length)LF.polyline(sg,{color:'#2563EB',weight:6,opacity:.75,interactive:false}).addTo(pl)});
+  for(const p of plc)LF.marker(p.ll,{icon:LF.divIcon({className:'mpin',html:`<div class="mplm"><span>${esc(p.label||(p.found?p.found.split(',')[0]:p.name))}</span><i></i></div>`,iconSize:null,iconAnchor:[0,0]}),zIndexOffset:200000,interactive:false,keyboard:false}).addTo(pl)}
  map.on('click',close);map.on('moveend',()=>{draw&&draw();o.onMove&&o.onMove({c:map.getCenter(),z:map.getZoom()})});
  LF.control.zoom({position:'topleft'}).addTo(map);
- if(o.keep)map.setView(o.keep.c,o.keep.z);else if(pts.length)map.fitBounds(LF.latLngBounds(pts.map(LL)),{maxZoom:15,paddingTopLeft:[50,60],paddingBottomRight:[50,40]});else map.setView([55.7963,49.1088],12);
+ const fitP=pts.map(LL).concat(plc.flatMap(p=>[p.ll,...(Array.isArray(p.line)?p.line.flat():[])]));
+ if(o.keep)map.setView(o.keep.c,o.keep.z);else if(fitP.length)map.fitBounds(LF.latLngBounds(fitP),{maxZoom:15,paddingTopLeft:[50,60],paddingBottomRight:[50,40]});else map.setView([55.7963,49.1088],12);
  // после «Отправить» — метка зелёная, карточка обновлена; карта остаётся на месте
  P._mapRefresh=()=>{for(const h of H)upd(h);if(sel!=null&&!o.card){const x=pts.find(y=>y.id===sel),sc=cardEl.scrollTop;cardEl.innerHTML=`<button class="pmx" type="button" aria-label="Закрыть карточку">✕</button>${grpBar(x)}${realCard(x,c,stOf(x),false)}`;galSync(cardEl);cardEl.scrollTop=sc;cardEl.querySelector('.pmx').onclick=close}};
  const miss=list.length-pts.length;if(miss){const n=document.createElement('div');n.className='mpmiss';n.textContent=`Без точки на карте: ${miss} ${plural(miss,'квартира','квартиры','квартир')}`;box.parentNode.appendChild(n)}

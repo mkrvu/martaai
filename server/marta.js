@@ -95,7 +95,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const st = UALS.getStore(); if (st) { const x = mon(st.uid); x.calls++; x.in += u.prompt_tokens || 0; x.out += u.completion_tokens || 0; tokToday(st.uid).t += (u.prompt_tokens || 0) + (u.completion_tokens || 0); } },
   };
   const oldMatch = require('./match')(mOpts);
-  const matcher = Object.assign(require('./podbor')(mOpts), { excluded: (...a) => oldMatch.excluded(...a) });
+  const matcher = Object.assign(require('./podbor')({ ...mOpts, exclude: (t, ids, pool) => oldMatch.excluded(t, ids, { pool }) }), { excluded: (...a) => oldMatch.excluded(...a) });
   const sign = (f) => crypto.createHmac('sha256', db.settings.photoSecret).update(f).digest('hex').slice(0, 20);
   const photoUrl = (base, f) => `${base}/p/${f}?s=${sign(f)}`;
   const baseOf = (req) => (String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || req.headers['x-forwarded-host'] ? 'https' : 'http') + '://' + String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
@@ -375,6 +375,13 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       keep([m]); cur.cap = true; save();
     }
   }
+  // клиенту уходит уменьшенная копия (до 1080 px): Telegram всё равно сжимает фото до 1280 px, а оригиналы из CRM
+  // в 5–15 раз тяжелее — альбом из 10 таких грузился минутами и обрывался. Нет копии — оригинал
+  async function sendBuf(f) {
+    const b = await photoBuf(f); if (!b) return null;
+    try { const t = await thumbFile(f); if (t) { const tb = fs.readFileSync(t); if (tb.length > 1500) return tb; } } catch (e) { /* оригинал */ }
+    return b;
+  }
   async function sendListing(uid, chatId, cur) {
     if (cur.fw) return sendCopy(uid, chatId, cur);
     const ch = (db.chats[uid] || {})[chatId], o = crm.objects.find((x) => x.id === cur.id);
@@ -382,15 +389,17 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const to = { business_connection_id: ch.conn, chat_id: String(ch.id) };
     const keep = (ms) => { if (storeMsg) ms.filter((m) => m && m.message_id).forEach((m) => { const x = storeMsg(ch, m, true); if (x && cur.id != null) x.lid = cur.id; }); bump && bump(uid); };
     if (!cur.files) {
-      const want = (o.photos || []).slice(0, 30), got = [];
-      for (const f of want) if (await photoBuf(f)) got.push(f);
+      // фото забираем из CRM по 4 сразу (по одному — минуты на квартиру)
+      const want = (o.photos || []).slice(0, 30), ok = new Set(); let k = 0;
+      await Promise.all([0, 1, 2, 3].map(async () => { while (k < want.length) { const f = want[k++]; if (await photoBuf(f)) ok.add(f); } }));
+      const got = want.filter((f) => ok.has(f));
       if (want.length && !got.length) { const e = new Error('не загрузились фото из CRM'); e.noPhotos = true; throw e; }
       cur.files = got; cur.parts = 0; save();
     }
     const n = Math.ceil(cur.files.length / 10);
     for (let k = cur.parts; k < n; k++) {
       const names = cur.files.slice(k * 10, k * 10 + 10), part = [];
-      for (const f of names) { const b = await photoBuf(f); if (!b) throw new Error('фото пропало из кэша, повторю'); part.push(b); }
+      for (const f of names) { const b = await sendBuf(f); if (!b) throw new Error('фото пропало из кэша, повторю'); part.push(b); }
       const files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
       let res;
       if (part.length > 1) {
@@ -415,7 +424,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const decide = (pk, id, st, why) => { pk.ver = (pk.ver || 0) + 1; pk.dec = pk.dec || {}; pk.dec[id] = { s: st, at: Date.now(), ...(why ? { r: String(why).slice(0, 80) } : {}) }; };
   db.queues = db.queues || {};
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
-  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items, next: q.next, sending: q.cur ? q.cur.id : null, paused: !!q.paused, error: q.error || null } : { items: [], next: 0 }; };
+  // in — сколько мс до следующей отправки: таймер на телефоне считается от его часов (часы сервера и телефона расходятся)
+  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items.map((x) => typeof x === 'object' ? { fw: 1 } : x), next: q.next, in: Math.max(0, (q.next || 0) - Date.now()), sending: q.cur ? (q.cur.id != null ? q.cur.id : 'fw') : null, paused: !!q.paused, error: q.error || null } : { items: [], next: 0, in: 0 }; };
   const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
   // чаты отправляются независимо: пока у одного клиента уходят фото, другие не ждут
   const qBusy = new Set();
@@ -658,6 +668,13 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         save(); qTick();
         return send(res, 200, { done, skip }, req), true;
       }
+      // лёгкая проверка очереди (раз в несколько секунд, пока она идёт): состояние и версия подборки — саму подборку
+      // телефон перезапрашивает, только если она изменилась
+      const qm = p.match(/^\/api\/chats\/(-?\d+)\/queue$/);
+      if (qm && req.method === 'GET') {
+        const pk = (db.picks[a.user.id] || {})[qm[1]] || null;
+        return send(res, 200, { queue: qState(a.user.id, qm[1]), ver: pk ? pk.ver || 0 : 0 }, req), true;
+      }
       const pm = p.match(/^\/api\/chats\/(-?\d+)\/pick$/);
       if (pm && req.method === 'GET') {
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
@@ -779,8 +796,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const pq = (db.picks[a.user.id] || {})[sm[1]];
           if (b.act === 'cancel') { if (pq) q.items.filter((x) => typeof x === 'number').forEach((x) => decide(pq, x, 'rej', 'убрано из очереди')); q.items = []; if (q.paused && q.cur) { if (pq && q.cur.id != null) decide(pq, q.cur.id, 'rej', 'отправка отменена'); q.cur = null; } q.paused = false; q.error = null; }
           if (b.act === 'now' || b.act === 'retry') { q.next = 0; if (q.paused) { q.paused = false; q.error = null; if (q.cur) q.cur.tries = 0; } }
-          if (b.act === 'remove') q.items = q.items.filter((x) => x !== +b.id);
-          save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]) }, req), true;
+          if (b.act === 'remove') { const id = +b.id; if (q.items.includes(id)) { q.items = q.items.filter((x) => x !== id); if (pq) decide(pq, id, 'rej', 'убрано из очереди'); bump && bump(a.user.id); } }
+          save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]), dec: (pq && pq.dec) || {} }, req), true;
         }
         const conn = db.connections[ch.conn];
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;

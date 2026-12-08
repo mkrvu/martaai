@@ -2,8 +2,7 @@
 // Подбор квартир — эталонный код из CRM «Адреса» (папка marta-podbor/, core.js подключён как есть, без правок).
 // Здесь только переходник: квартиры Марты → формат core.js, результат core.js → формат, который ждёт marta.js.
 //  - учёт токенов и ход подбора: core.js ходит в ИИ обычным fetch — считаем ответы /chat/completions внутри своего подбора;
-//  - без ограничения в 50 квартир: итог собирается из разделов (res.stages) по тем же правилам, что в core.js
-//    (среднее трёх разделов, > 50, каждый раздел ≥ 40), но без обрезки до 50 — так просил владелец.
+//  - исключения ЖК/районов (в core.js их нет): квартиры убираются из диапазона до подбора (exclude — из match.js).
 const { AsyncLocalStorage } = require('async_hooks');
 const core = require('./marta-podbor/core');
 const { DEF } = require('./marta-podbor/prompts');
@@ -13,7 +12,6 @@ const STATIONS = require('./marta-podbor/stations');
 const M_NEED = 'Укажите в запросе бюджет и комнатность (или кто будет жить) — без них подбор не запускается';
 const NO_KEY = 'Не задан ключ OpenAI (админка Марты → Марта)';
 const NO_FLATS = 'Подходящих по цене и комнатности квартир в базе нет';
-const M_MIN = 50, M_PART = 40;   // те же пороги итога, что в core.js
 
 // токены и число запросов к ИИ — только для запросов своего подбора (несколько подборов идут одновременно)
 const ALS = new AsyncLocalStorage();
@@ -26,7 +24,7 @@ globalThis.fetch = async function (url, opts) {
   return r;
 };
 
-module.exports = function podbor({ getSettings, getPool, getStations, onUsage }) {
+module.exports = function podbor({ getSettings, getPool, getStations, onUsage, exclude }) {
   let inst = null, instKey = '';
   const marta = () => {
     const s = getSettings(), st = ((getStations && getStations()) || []).filter((x) => x && x.name && Number.isFinite(+x.lat) && Number.isFinite(+x.lng)).map((x) => ({ name: x.name, lat: +x.lat, lng: +x.lng }));
@@ -50,23 +48,27 @@ module.exports = function podbor({ getSettings, getPool, getStations, onUsage })
     let f = 0; const prog = (x) => { if (x > f) { f = x; if (onProgress) onProgress(Math.min(0.97, f)); } };
     const use = { calls: 0, prompt_tokens: 0, completion_tokens: 0, onUsage, tick: () => prog(0.1 + 0.85 * (1 - Math.exp(-use.calls / 4))) };
     prog(0.04);
+    // исключения («не предлагать ЖК …», «кроме … района») — до подбора убираем такие квартиры из диапазона
+    let exc = null;
+    if (exclude) {
+      const ids = flats.filter((o) => core.mInRange(o, rg)).map((o) => o.id);
+      const ex = ids.length ? await exclude(note ? req + '\n' + note : req, ids, flats) : null;
+      if (ex && ex.ids && ex.ids.length) { const drop = new Set(ex.ids); for (let i = flats.length - 1; i >= 0; i--) if (drop.has(flats[i].id)) flats.splice(i, 1); }
+      if (ex && ex.places && ex.places.length) exc = { places: ex.places, n: (ex.ids || []).length };
+      prog(0.08);
+    }
     const res = await ALS.run(use, () => marta().run({ text: note ? req + '\n' + note : req, budget: rg.budget }, flats));
     if (res.error) return { ok: false, error: res.error };
     if (!res.inRange) return { ok: false, error: NO_FLATS };
-    // итог без обрезки до 50 (правила — как в core.js)
-    const S = res.stages || {}, by = {}; for (const st of ['loc', 'comp', 'flat']) by[st] = new Map(((S[st] && S[st].items) || []).map((i) => [i.id, i]));
-    const items = [];
-    for (const id of by.loc.keys()) {
-      const parts = {}, whys = {};
-      for (const st of ['loc', 'comp', 'flat']) { const x = by[st].get(id); parts[st] = x ? x.score : null; if (x && x.why) whys[st] = x.why; }
-      if (['loc', 'comp', 'flat'].some((k) => parts[k] == null || parts[k] < M_PART)) continue;
-      const score = Math.round((parts.loc + parts.comp + parts.flat) / 3);
-      if (score > M_MIN) items.push({ id, score, parts, whys });
-    }
-    items.sort((a, b) => b.score - a.score);
-    const places = (res.places || []).map((p) => ({ ...p, ok: p.role === 'other' || p.role === 'district' || p.role === 'exclude' || p.role === 'center' || p.role === 'metro' || !!p.ll, label: p.label || p.found || p.name }));
+    // итог — ровно как в core.js (среднее > 50, каждый раздел ≥ 40, не больше 50 лучших)
+    const items = (res.items || []).map((i) => ({ id: i.id, score: i.score, parts: i.parts, whys: i.why || {} }));
+    const evaluated = (((res.stages || {}).loc || {}).items || []).length;
+    const ROLES = new Set(['anchor', 'metro', 'center', 'complex', 'district', 'exclude', 'other']);   // виды мест core.js
+    const places = (res.places || []).filter((p) => ROLES.has(p.role)).map((p) => ({ ...p, ok: p.role === 'other' || p.role === 'district' || p.role === 'exclude' || p.role === 'center' || p.role === 'metro' || !!p.ll, label: p.label || p.found || p.name }));
+    // исключения — в строку мест подборки («кроме ЖК …»)
+    if (exc) for (const lb of exc.places) if (!places.some((p) => p.role === 'exclude' && (p.label === lb || (p.district && lb === p.district + ' район')))) places.push({ name: lb, label: lb, role: 'exclude', ok: true });
     return {
-      ok: true, range: { ...res.range, span: core.mRoomSpan(res.range) }, inRange: res.inRange, evaluated: by.loc.size,
+      ok: true, range: { ...res.range, span: core.mRoomSpan(res.range) }, inRange: res.inRange, evaluated, excluded: exc,
       items, places, placesErr: res.placesErr || '', noLoc: !!res.noLoc, who: res.who || null, wish: res.wish || null,
       aiError: res.aiError || null, notFound: places.filter((p) => !p.ok).map((p) => p.name),
       ms: Date.now() - t0, ai: { calls: use.calls, prompt_tokens: use.prompt_tokens, completion_tokens: use.completion_tokens },
