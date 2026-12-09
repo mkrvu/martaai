@@ -175,9 +175,9 @@ function storeMsg(c, m, out, key) {
   if (old) { old.text = text; old.k = k; if (key) old.key = key; return old; }
   const x = { id: m.message_id, o: out ? 1 : 0, k, text, d: (m.date || 0) * 1000 || Date.now() };
   if (key) x.key = key;
-  if (m.photo && m.photo.length) x.f = m.photo[m.photo.length - 1].file_id;   // фото, голосовые и видео показываем в чате (через /m/…)
+  if (m.photo && m.photo.length) { const ps = m.photo[m.photo.length - 1]; x.f = ps.file_id; if (ps.width && ps.height) { x.w = ps.width; x.h = ps.height } }   // фото, голосовые и видео показываем в чате (через /m/…)
   const md = m.voice || m.audio || m.video_note || m.video;
-  if (md) { x.f = md.file_id; x.du = md.duration || 0; x.fs = md.file_size || 0; if (m.audio && m.audio.mime_type) x.mt = m.audio.mime_type; }
+  if (md) { x.f = md.file_id; x.du = md.duration || 0; if (md.width && md.height) { x.w = md.width; x.h = md.height } x.fs = md.file_size || 0; if (m.audio && m.audio.mime_type) x.mt = m.audio.mime_type; }
   if (m.media_group_id) x.g = String(m.media_group_id);
   c.msgs.push(x);
   if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS);

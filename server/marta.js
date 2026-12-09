@@ -155,7 +155,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   function card(o, base) {
     const d = o.cd || {};
-    return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!o.ku, area: d.totalArea || null, kitchen: d.kitchenArea || null,
+    return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!(o.ku || d.utilIncluded), area: d.totalArea || null, kitchen: d.kitchenArea || null,
       floor: d.floor ?? null, floors: d.floors ?? null, district: d.district || '', repair: d.repair || '', amen: Array.isArray(d.amen) ? d.amen : [],
       about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', walk: walkNear(o), created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
       photos: (o.photos || []).slice(0, 30).map((f) => photoUrl(base, f) + '&w=1') };
