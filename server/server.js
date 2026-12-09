@@ -56,8 +56,12 @@ const PUSH = require('./push');
 db.push = db.push || {};
 if (!db.settings.vapid) { db.settings.vapid = PUSH.makeVapid(); save(); }
 const PUSH_SUBJECT = process.env.PUSH_SUBJECT || 'https://github.com/mkrvu/martaai';
+// настройки списка чатов сотрудника, как в Telegram: закреплённые, без звука, папки. Id чата — как в приложении: 't<id>', 'wmb'
+db.prefs = db.prefs || {};
+const prefsOf = (uid) => (db.prefs[uid] = db.prefs[uid] || { pins: [], mute: [], folders: [] });
 function notify(uid, kind, data) {
   const subs = db.push[uid]; if (!subs || !subs.length) return;
+  if (data && data.chat != null && (prefsOf(uid).mute || []).includes('t' + data.chat)) return;   // чат без уведомлений
   for (const s of subs.filter((x) => x[kind])) PUSH.sendPush(s.sub, data, db.settings.vapid, PUSH_SUBJECT).then((code) => {
     if (code === 404 || code === 410) { db.push[uid] = (db.push[uid] || []).filter((x) => x !== s); save(); }
     else if (code && code >= 400) console.error('push', code, new URL(s.sub.endpoint).host);
@@ -412,6 +416,28 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, ids: [...got] }, req);
       }
       return send(res, 400, { error: 'Неизвестное действие' }, req);
+    }
+    if (p === '/api/prefs') {
+      const P = prefsOf(a.user.id);
+      if (req.method === 'POST') {
+        const b = await body(req), ids = (v) => Array.isArray(v) ? [...new Set(v.map(String).filter((x) => /^(t-?\d+|wmb)$/.test(x)))].slice(0, 500) : null;
+        if (ids(b.pins)) P.pins = ids(b.pins).slice(0, 50);
+        if (ids(b.mute)) P.mute = ids(b.mute);
+        if (Array.isArray(b.folders)) P.folders = b.folders.slice(0, 20).map((f, i) => ({ id: String(f.id || 'f' + Date.now() + i).slice(0, 24), name: String(f.name || '').trim().slice(0, 24) || 'Папка', chats: ids(f.chats) || [] }));
+        save();
+      }
+      return send(res, 200, { prefs: P }, req);
+    }
+    // удалить чат у себя (как в Telegram): переписка, подборка, очередь и заметки по клиенту. Напишет клиент — чат появится снова
+    const dl = p.match(/^\/api\/chats\/(-?\d+)\/delete$/);
+    if (dl && req.method === 'POST') {
+      const uid = a.user.id, id = dl[1];
+      if (!(db.chats[uid] || {})[id]) return send(res, 404, { error: 'Чат не найден' }, req);
+      delete db.chats[uid][id];
+      for (const k of ['picks', 'queues', 'clients']) if (db[k] && db[k][uid]) delete db[k][uid][id];
+      const P = prefsOf(uid), t = 't' + id; P.pins = P.pins.filter((x) => x !== t); P.mute = P.mute.filter((x) => x !== t); for (const f of P.folders) f.chats = f.chats.filter((x) => x !== t);
+      bump(uid); save();
+      return send(res, 200, { ok: true }, req);
     }
     const cm = p.match(/^\/api\/chats\/(-?\d+)\/(send|read)$/);
     if (cm && req.method === 'POST') {
