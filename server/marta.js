@@ -226,13 +226,35 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (out && out.error) { console.error('водяной знак:', o.id, out.error); out = await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR, o.id); }   // поток упал — ещё раз
       if (!out || out.error) throw new Error('очистка фото не удалась' + (out && out.error ? ': ' + out.error : ''));
       const ok = want.map(() => 'фото не загрузилось из CRM');
+      const rs = want.map(() => null), hw = want.map(() => '');
+      have.forEach((i, k) => { const x = out[k]; if (x) { rs[i] = x.resid == null ? null : x.resid; hw[i] = x.how || ''; } });
       have.forEach((i, k) => { const x = out[k]; if (x && x.buf) { const t = path.join(PH_DIR, 'w-' + want[i]); fs.writeFileSync(t + '.tmp', Buffer.from(x.buf), { mode: 0o600 }); fs.renameSync(t + '.tmp', t); ok[i] = 1; } else ok[i] = (x && x.why) || 'не очищено'; });
-      const r = { files: want, ok, at: Date.now(), pl, v: wm.WM_V, ov: wm.OUT_V };
+      const r = { files: want, ok, rs, hw, at: Date.now(), pl, v: wm.WM_V, ov: wm.OUT_V };
       fs.writeFileSync(path.join(PH_DIR, 'wm-' + o.id + '.json'), JSON.stringify(r), { mode: 0o600 });
       if (ok.some((x) => x !== 1)) console.log('водяной знак: квартира', o.id, WMN[pl], 'очищено', ok.filter((x) => x === 1).length, 'из', want.length);
       return r;
     })().finally(() => WM_RUN.delete(o.id));
     WM_RUN.set(o.id, run); return run;
+  }
+  // только чтение: итоги очистки для ежедневной проверки. Доступ по ключу из админки (Bearer), без входа и без данных клиентов
+  const REV_HIT = []; 
+  function reviewWm(req, res) {
+    const now = Date.now(); while (REV_HIT.length && now - REV_HIT[0] > 60000) REV_HIT.shift();
+    if (REV_HIT.length >= 20) return send(res, 429, { error: 'Слишком часто' }, req); REV_HIT.push(now);
+    const h = db.settings.reviewKeyH, m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/);
+    const got = m ? crypto.createHash('sha256').update(m[1]).digest() : null;
+    if (!h || !got || !crypto.timingSafeEqual(got, Buffer.from(h, 'hex'))) return send(res, 401, { error: 'Нужен ключ' }, req);
+    db.settings.reviewSeenAt = now; save();
+    const b = baseOf(req), plats = {};
+    for (const pl of ['avito', 'cian', 'yandex', 'youla']) {
+      const all = crm.objects.filter((o) => wmOf(o) === pl && (o.photos || []).length), done = all.map((o) => [o, wmRes(o.id)]).filter(([, r]) => r);
+      const why = {}; let n = 0, okN = 0;
+      for (const [, r] of done) r.ok.forEach((x) => { n++; if (x === 1) okN++; else why[x] = (why[x] || 0) + 1; });
+      plats[pl] = { flats: all.length, checked: done.length, photos: n, cleaned: okN, why, learned: wm.hasCache(PH_DIR, pl), queued: WMQ.length,
+        list: done.sort((x, y) => y[1].at - x[1].at).slice(0, 15).map(([o, r]) => ({ id: o.id, at: r.at, v: r.v, ov: r.ov,
+          photos: r.files.map((f, i) => ({ orig: photoUrl(b, f) + '&w=1', clean: r.ok[i] === 1 ? photoUrl(b, 'w-' + f) : null, why: r.ok[i] === 1 ? '' : r.ok[i], resid: r.rs ? r.rs[i] : null, how: r.hw ? r.hw[i] : '' })) })) };
+    }
+    send(res, 200, { at: now, wmV: wm.WM_V, outV: wm.OUT_V, plats }, req);
   }
   // фоном, по одной квартире: очистка — секунды процессора на квартиру
   const WMQ = []; let wmBusy = false;
@@ -815,6 +837,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }
       const ua = p.match(/^\/u\/(\d+)\.jpg$/); if (ua) { await userAvatar(req, res, ua[1]); return true; }
+      if (p === '/api/review/wm' && req.method === 'GET') { reviewWm(req, res); return true; }
       const m = p.match(/^\/p\/((?:w-)?(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg|wb-\d+-\d+-\d+\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
@@ -1174,6 +1197,15 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         prefetch(ids); wmPrefetch(ids);
         return send(res, 200, { ok: true, n: ids.length }, req), true;
       }
+      // ключ для ежедневной проверки очистки (Claude): хранится только хэш, сам ключ показывается один раз
+      if (p === '/api/admin/wm/key' && req.method === 'POST') {
+        const bd = await body(req);
+        if (bd.off) { delete db.settings.reviewKeyH; save(); return send(res, 200, { ok: true }, req), true; }
+        const key = 'mrv_' + crypto.randomBytes(24).toString('hex');
+        db.settings.reviewKeyH = crypto.createHash('sha256').update(key).digest('hex'); db.settings.reviewKeyAt = Date.now(); save();
+        return send(res, 200, { key }, req), true;
+      }
+      if (p === '/api/admin/wm/key' && req.method === 'GET') return send(res, 200, { on: !!db.settings.reviewKeyH, at: db.settings.reviewKeyAt || 0, seen: db.settings.reviewSeenAt || 0 }, req), true;
       if (p === '/api/admin/marta/sync' && req.method === 'POST') { await syncNow(); return send(res, 200, { count: crm.objects.length, at: sync.at, error: sync.error }, req), true; }
       return false;
     },
