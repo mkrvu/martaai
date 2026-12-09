@@ -113,14 +113,14 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
       aliases: { type: 'array', items: { type: 'string' } }, except: { type: 'array', items: { type: 'string' } }, cat: { type: 'string', enum: ['house', 'mall', 'complex', 'school', 'kindergarten', 'university', 'hospital', 'park', 'street', 'metro', 'work', 'other'] }, address: { type: 'string' },
       district: { type: 'string' }, walk: { type: 'boolean' }, query: { type: 'string' }, lat: { type: ['number', 'null'] }, lng: { type: ['number', 'null'] } } } } } };
   const geoMemo = new Map();
-  async function photon(text, near, limit = 8) {
-    const k = text + '|' + (near || []).join(',') + '|' + limit;
+  async function photon(text, near, limit = 8, lines = false) {
+    const k = text + '|' + (near || []).join(',') + '|' + limit + (lines ? '|lines' : '');
     if (geoMemo.has(k)) return geoMemo.get(k);
     let out = [];
     try {
-      const d = await geo.search({ q: text, limit: String(limit), lat: String((near || KZN)[0]), lon: String((near || KZN)[1]) }, { prio: 'mid', timeout: 7000 });
+      const d = await geo.search({ q: text, limit: String(limit), lat: String((near || KZN)[0]), lon: String((near || KZN)[1]), ...(lines ? { lines: '1' } : {}) }, { prio: 'mid', timeout: 7000 });
       out = ((d && d.features) || []).map((f) => { const p = f.properties || {}, [x, y] = (f.geometry && f.geometry.coordinates) || [];
-        return { ll: [y, x], name: p.name || '', addr: [p.street, p.housenumber].filter(Boolean).join(', '), city: p.city || p.county || '', key: p.osm_key || '', val: p.osm_value || '', house: !!p.housenumber, hn: p.housenumber || '', street: p.street || '', ext: p.extent || null }; })
+        return { lines: p.lines || null, ll: [y, x], name: p.name || '', addr: [p.street, p.housenumber].filter(Boolean).join(', '), city: p.city || p.county || '', key: p.osm_key || '', val: p.osm_value || '', house: !!p.housenumber, hn: p.housenumber || '', street: p.street || '', ext: p.extent || null }; })
         .filter((f) => f.ll[0] != null && dist(f.ll, KZN) < 40000);   // Казань и пригороды
     } catch (e) { return []; }   // сбой поиска не запоминаем
     if (geoMemo.size > 500) geoMemo.clear();
@@ -164,6 +164,12 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
   async function streetLine(name) {
     const core = streetCore(name); if (!core.length) return null;
     const segs = [];
+    // настоящая линия улицы по точкам (Nominatim); если её нет — как раньше, по границам частей улицы
+    const okSt = (f) => f.key === 'highway' && !/bus_stop|platform/.test(f.val) && /казань/i.test(f.city) && sameStreet(f.name, core) && streetCore(f.name).length === core.length;
+    for (const t of [...new Set([name, core.join(' ') + ' улица'])]) for (const f of await photon(t, null, 40, true)) {
+      if (okSt(f) && f.lines) for (const l of f.lines) if (l.length > 1) segs.push(l.map(([x, y]) => [y, x]));
+    }
+    if (segs.length) { const u = new Map(segs.map((x) => [x.map((p) => p.map((v) => v.toFixed(5)).join(',')).join(';'), x])); return { core, segs: [...u.values()] }; }
     for (const t of [...new Set([name, core.join(' ') + ' улица'])]) for (const f of await photon(t, null, 40)) {
       if (f.key !== 'highway' || /bus_stop|platform/.test(f.val) || !/казань/i.test(f.city) || !sameStreet(f.name, core) || streetCore(f.name).length !== core.length) continue;
       if (!f.ext) { segs.push([f.ll]); continue; }

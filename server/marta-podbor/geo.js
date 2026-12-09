@@ -62,13 +62,19 @@ function nomParams(path, p) {
   const out = { format: 'geojson', addressdetails: '1', 'accept-language': 'ru' };
   if (path === 'reverse') return { ...out, lat: p.lat, lon: p.lon };
   const lat = +p.lat || 55.7963, lon = +p.lon || 49.1088;
-  return { ...out, q: p.q || '', limit: String(Math.min(+p.limit || 8, 40)), countrycodes: 'ru',
+  // lines: нужна сама линия улицы (все её части по отдельности), а не только точка
+  const ln = p.lines ? { polygon_geojson: '1', polygon_threshold: '0.00003', dedupe: '0' } : {};
+  return { ...out, ...ln, q: p.q || '', limit: String(Math.min(+p.limit || 8, 40)), countrycodes: 'ru',
     viewbox: [lon - 0.6, lat + 0.4, lon + 0.6, lat - 0.4].map((x) => x.toFixed(4)).join(','), bounded: '1' };
 }
 function toPhoton(d, params) {
   const feats = ((d && d.features) || []).map((f) => {
-    const p = f.properties || {}, a = p.address || {}, bb = f.bbox;
-    return { type: 'Feature', geometry: f.geometry, properties: {
+    const p = f.properties || {}, a = p.address || {}, bb = f.bbox, g = f.geometry || {};
+    // линия улицы: точки линии — в properties.lines, а точкой объекта остаётся середина линии (остальной код ждёт Point)
+    const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : null;
+    const mid = lines ? lines[0][Math.floor(lines[0].length / 2)] : null;
+    return { type: 'Feature', geometry: lines ? { type: 'Point', coordinates: mid } : g.type === 'Point' ? g : { type: 'Point', coordinates: bb ? [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] : [] }, properties: {
+      ...(lines ? { lines } : {}),
       name: p.name || '', street: a.road || a.pedestrian || '', housenumber: a.house_number || '',
       city: a.city || a.town || a.village || a.county || a.state || '', district: a.city_district || a.suburb || '',
       countrycode: String(a.country_code || '').toUpperCase(), osm_key: p.category || '', osm_value: p.type || '',
@@ -101,6 +107,8 @@ function nominatim(path, params, timeout) {
   return p;
 }
 async function raw(path, params, timeout, prio) {
+  // линии улиц Photon не отдаёт — сразу Nominatim
+  if (params.lines) return nominatim(path, params, Math.max(timeout, 10000));
   if (prio === 'fg' || Date.now() >= photonDownUntil) {
     try { const d = await photon(path, params, timeout); photonDownUntil = 0; return d; }
     catch (e) { if (!e.soft || prio === 'fg') throw e; photonDownUntil = Date.now() + PHOTON_RETRY; }
