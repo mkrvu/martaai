@@ -664,6 +664,23 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     fs.writeFileSync(file + '.tmp', Buffer.from(await d.arrayBuffer()), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
     return true;
   }
+  // аватарка сотрудника — его фото профиля в Telegram (он входил через бота, так что бот его видит)
+  const userAvatarPath = (uid) => `/u/${uid}.jpg?s=${msign('u/' + uid)}`;
+  async function userAvatar(req, res, uid) {
+    const url = new URL(req.url, 'http://x');
+    if (url.searchParams.get('s') !== msign('u/' + uid) || !(db.users || []).some((x) => String(x.id) === String(uid))) { res.writeHead(404); return res.end(); }
+    const file = path.join(PH_DIR, 'uav-' + uid + '.jpg'), key = 'u' + uid;
+    let st = null; try { st = fs.statSync(file); } catch {}
+    if (!(st && Date.now() - st.mtimeMs < AV_TTL) && !(AV_NONE.get(key) > Date.now())) {
+      if (!AV_RUN.has(key)) AV_RUN.set(key, avFetch(uid, file).catch(() => null).finally(() => AV_RUN.delete(key)));
+      const ok = await AV_RUN.get(key);
+      if (ok === false) { AV_NONE.set(key, Date.now() + 6 * 36e5); try { fs.unlinkSync(file); } catch {} st = null; }
+      else try { st = fs.statSync(file); } catch {}
+    }
+    if (!st) { res.writeHead(404, { 'cache-control': 'private, max-age=3600' }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': st.size, 'cache-control': 'private, max-age=86400' });
+    fs.createReadStream(file).pipe(res);
+  }
   async function avatar(req, res, uid, chatId) {
     const url = new URL(req.url, 'http://x');
     if (url.searchParams.get('s') !== msign('a/' + uid + '/' + chatId) || !(db.chats[uid] || {})[chatId]) { res.writeHead(404); return res.end(); }
@@ -726,10 +743,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- обработчик ----------
   return {
-    sync, syncNow, matcher, mediaPath, avatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }), geoStatus: () => (matcher.geoStatus ? matcher.geoStatus() : null),
+    sync, syncNow, matcher, mediaPath, avatarPath, userAvatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }), geoStatus: () => (matcher.geoStatus ? matcher.geoStatus() : null),
     async handlePublic(req, res, p) {
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }
+      const ua = p.match(/^\/u\/(\d+)\.jpg$/); if (ua) { await userAvatar(req, res, ua[1]); return true; }
       const m = p.match(/^\/p\/((?:w-)?(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },

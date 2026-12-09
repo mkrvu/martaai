@@ -281,7 +281,7 @@ function body(req) {
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } });
   });
 }
-const pubUser = u => ({ id: u.id, login: u.username || 'id' + u.id, name: u.name, role: u.role, blocked: !!u.blocked, created: u.created, lastLogin: u.lastLogin });
+const pubUser = u => ({ id: u.id, login: u.username || 'id' + u.id, name: u.name, role: u.role, blocked: !!u.blocked, created: u.created, lastLogin: u.lastLogin, ava: MARTA && MARTA.userAvatarPath ? MARTA.userAvatarPath(u.id) : null });
 const meOf = u => { const c = connFor(u); return { ...pubUser(u), telegram: c ? { connected: true, can_reply: c.can_reply, since: c.date } : { connected: false }, bot: tgState.bot ? '@' + tgState.bot.username : null }; };
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
