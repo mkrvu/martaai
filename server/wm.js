@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 2;                                           // версия очищенных копий (2: 2560 px, q93) — старые 1080 px пересчитываются, маски знаков остаются
+const OUT_V = 3;                                           // версия очищенных копий (3: модель знака с тенью) — старые пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 function decodeImg(buf) {
@@ -183,6 +183,11 @@ function fitLinear(a, sw, sh, dw, dh) {
   }
   return out;
 }
+function fitLinear3(P, sw, sh, dw, dh) {
+  const out = new Float32Array(dw * dh * 3);
+  for (let c = 0; c < 3; c++) { const one = new Float32Array(sw * sh); for (let i = 0; i < one.length; i++) one[i] = P[i * 3 + c]; const r = fitLinear(one, sw, sh, dw, dh); for (let i = 0; i < r.length; i++) out[i * 3 + c] = r[i]; }
+  return out;
+}
 function bbox(m, w, h, pad) {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -213,36 +218,43 @@ const cropF = (img, b) => { const cw = b.x1 - b.x0, ch = b.y1 - b.y0, out = new 
 const cropM = (m, w, b) => { const cw = b.x1 - b.x0, ch = b.y1 - b.y0, out = new Uint8Array(cw * ch); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) out[y * cw + x] = m[(y + b.y0) * w + x + b.x0]; return out; };
 const median = (a) => { if (!a.length) return 0; const s = Float32Array.from(a).sort(), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 
-// прозрачность знака по всем фото: I = a·C + (1−a)·J. Вернёт { alpha (на весь кадр), color: 0 или 255 }
-function estimateAlpha(imgs, mask) {
-  const { w, h } = imgs[0], b = bbox(mask, w, h, 24), cw = b.x1 - b.x0, ch = b.y1 - b.y0, mc = cropM(mask, w, b), est = [], diffs = [];
-  for (const im of imgs) {
-    const crop = cropF(im, b), bg = Float32Array.from(crop); inpaint(bg, cw, ch, mc, 5);
-    const d = []; for (let i = 0; i < mc.length; i++) if (mc[i]) for (let c = 0; c < 3; c++) d.push(crop[i * 3 + c] - bg[i * 3 + c]);
-    diffs.push(median(d)); est.push([crop, bg]);
-  }
-  const color = median(diffs) >= 0 ? 255 : 0, alpha = new Float32Array(w * h), v = [];
+// модель знака по всем фото: I = (1−a)·J + P, где J — фото без знака, a — непрозрачность, P — «вклад» знака (по каналам).
+// Так описывается и белая надпись (P ≈ a·255), и тёмная тень вокруг неё (P ≈ 0): у Авито есть обе —
+// старая модель «один цвет на весь знак» тень не снимала, и на фото оставался серый контур надписи.
+// J под знаком оцениваем дорисовкой по соседям; a и P — регрессия I по J по всем фото и каналам
+function estimateModel(imgs, mask) {
+  const { w, h } = imgs[0], b = bbox(mask, w, h, 24), cw = b.x1 - b.x0, ch = b.y1 - b.y0, mc = cropM(mask, w, b), est = [];
+  for (const im of imgs) { const crop = cropF(im, b), bg = Float32Array.from(crop); inpaint(bg, cw, ch, mc, 5); est.push([crop, bg]); }
+  const n = est.length, alpha = new Float32Array(w * h), P = new Float32Array(w * h * 3);
   for (let i = 0; i < mc.length; i++) {
-    if (!mc[i]) continue; v.length = 0;
-    for (const [crop, bg] of est) for (let c = 0; c < 3; c++) { const den = color - bg[i * 3 + c]; if (Math.abs(den) > 40) v.push((crop[i * 3 + c] - bg[i * 3 + c]) / den); }
-    const a = v.length ? median(v) : 0, y = (i / cw) | 0, x = i - y * cw;
-    alpha[(y + b.y0) * w + x + b.x0] = Math.max(0, Math.min(0.95, a));
+    if (!mc[i]) continue;
+    // знак площадки серый (белая надпись, чёрная тень): вклад P один на три канала — так меньше цветного шума
+    let sj = 0, si = 0, sxy = 0, sxx = 0; const m = n * 3;
+    for (const [crop, bg] of est) for (let c = 0; c < 3; c++) { sj += bg[i * 3 + c]; si += crop[i * 3 + c]; }
+    const jm = sj / m, imn = si / m;
+    for (const [crop, bg] of est) for (let c = 0; c < 3; c++) { const dx = bg[i * 3 + c] - jm; sxy += dx * (crop[i * 3 + c] - imn); sxx += dx * dx; }
+    // мало разброса фона (одинаковые стены) — наклон плохо определён: тянем к «знака нет» (s = 1)
+    const lam = 40 * m, sl = Math.max(0.05, Math.min(1, (sxy + lam) / (sxx + lam)));
+    const y = (i / cw) | 0, x = i - y * cw, g = (y + b.y0) * w + x + b.x0, pv = imn - sl * jm;
+    alpha[g] = 1 - sl; P[g * 3] = P[g * 3 + 1] = P[g * 3 + 2] = pv;
   }
-  return { alpha, color };
+  return { alpha, P };
 }
-
 // ---------- память о знаке площадки ----------
-const WM_V = 2;   // 2: надписи камер больше не считаются знаком площадки — старую память не берём
-const cacheFile = (dir, platform) => path.join(dir, 'wm' + WM_V + '-' + platform.replace(/[^a-z]/g, '') + '.bin');
-function saveCache(dir, platform, w, h, mask, alpha, color) {
-  const head = Buffer.alloc(16); head.writeUInt32LE(w, 0); head.writeUInt32LE(h, 4); head.writeUInt32LE(color, 8); head.writeUInt32LE(1, 12);
-  const f = cacheFile(dir, platform); fs.writeFileSync(f + '.tmp', Buffer.concat([head, Buffer.from(mask), Buffer.from(alpha.buffer, alpha.byteOffset, alpha.byteLength)]), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
+const WM_V = 2;   // 2: надписи камер больше не считаются знаком площадки (атлас мест знака)
+const MODEL_V = 3;   // 3: у знака своя прозрачность и свой цвет в каждой точке (белая надпись + тёмная тень)
+const cacheFile = (dir, platform) => path.join(dir, 'wm' + MODEL_V + '-' + platform.replace(/[^a-z]/g, '') + '.bin');
+function saveCache(dir, platform, w, h, mask, alpha, P) {
+  const head = Buffer.alloc(16); head.writeUInt32LE(w, 0); head.writeUInt32LE(h, 4); head.writeUInt32LE(MODEL_V, 8); head.writeUInt32LE(1, 12);
+  const f = cacheFile(dir, platform);
+  fs.writeFileSync(f + '.tmp', Buffer.concat([head, Buffer.from(mask), Buffer.from(alpha.buffer, alpha.byteOffset, alpha.byteLength), Buffer.from(P.buffer, P.byteOffset, P.byteLength)]), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
 }
 function loadCache(dir, platform) {
   try {
-    const b = fs.readFileSync(cacheFile(dir, platform)), w = b.readUInt32LE(0), h = b.readUInt32LE(4), color = b.readUInt32LE(8);
-    if (b.length !== 16 + w * h * 5) return null;
-    return { w, h, color, mask: new Uint8Array(b.subarray(16, 16 + w * h)), alpha: new Float32Array(b.buffer.slice(b.byteOffset + 16 + w * h, b.byteOffset + 16 + w * h * 5)) };
+    const b = fs.readFileSync(cacheFile(dir, platform)), w = b.readUInt32LE(0), h = b.readUInt32LE(4), n = w * h;
+    if (b.length !== 16 + n * 17) return null;
+    const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+    return { w, h, mask: new Uint8Array(ab, 16, n).slice(), alpha: new Float32Array(ab.slice(16 + n, 16 + n * 5)), P: new Float32Array(ab.slice(16 + n * 5, 16 + n * 17)) };
   } catch { return null; }
 }
 
@@ -261,26 +273,28 @@ function fitScore(img, alpha) {
 }
 const FIT_MIN = +process.env.WM_FIT_MIN || 2.2;   // на пробах: фото со знаком 4–20, без знака до 1.5
 const RESID_MAX = +process.env.WM_RESID_MAX || 1.6;   // после чистки контур знака должен пропасть (как на фото без знака)
-// прозрачность часто выходит заниженной (JPEG, мало фото) — тогда остаётся бледный контур знака.
-// Подбираем множитель, при котором контур пропадает: пробуем на участке со знаком только вычитание
-function gainFor(imgs, alpha, color) {
+// снять знак по модели: J = (I − P) / (1 − a)
+function unmix(src, si, a, P, pi, out, di) { const d = Math.max(1 - a, 0.05); for (let c = 0; c < 3; c++) out[di + c] = Math.max(0, Math.min(255, Math.round((src[si + c] - P[pi + c]) / d))); }
+// оценка по дорисованному фону чуть смазана (JPEG, мало фото): знак выходит то сильнее, то слабее настоящего —
+// и остаётся бледный контур. Подбираем множитель k (a и P вместе), при котором контур знака пропадает
+function gainFor(imgs, alpha, P) {
   const { w, h } = imgs[0], b = bbox(alpha.map((v) => v > 0.02 ? 1 : 0), w, h, 8); if (!b) return 1;
   const cw = b.x1 - b.x0, ch = b.y1 - b.y0, ac = new Float32Array(cw * ch);
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) ac[y * cw + x] = alpha[(y + b.y0) * w + x + b.x0];
   let best = 1, bs = Infinity;
-  for (const k of [0.9, 1, 1.12, 1.25, 1.4, 1.6, 1.8, 2.05, 2.3]) {
+  for (const k of [0.7, 0.8, 0.9, 1, 1.1, 1.22, 1.35, 1.5]) {
     let s = 0;
-    for (const im of imgs.slice(0, 4)) {
-      const px = new Uint8Array(cw * ch * 3);
-      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const a = Math.min(0.95, ac[y * cw + x] * k), d = Math.max(1 - a, 0.05), si = ((y + b.y0) * w + x + b.x0) * 3, di = (y * cw + x) * 3;
-        for (let c = 0; c < 3; c++) px[di + c] = Math.max(0, Math.min(255, Math.round((im.px[si + c] - a * color) / d))); }
+    for (const im of imgs.slice(0, 5)) {
+      const px = new Uint8Array(cw * ch * 3), kp = [0, 0, 0];
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const g = (y + b.y0) * w + x + b.x0, a = Math.min(0.95, alpha[g] * k);
+        for (let c = 0; c < 3; c++) kp[c] = P[g * 3 + c] * k; unmix(im.px, g * 3, a, kp, 0, px, (y * cw + x) * 3); }
       s += fitScore({ w: cw, h: ch, px }, ac);
     }
     if (s < bs - 1e-6) { bs = s; best = k; }
   }
   return best;
 }
-const scaleA = (alpha, k) => k === 1 ? alpha : alpha.map((v) => Math.min(0.95, v * k));
+const scaleM = (m, k) => k === 1 ? m : { ...m, alpha: m.alpha.map((v) => Math.min(0.95, v * k)), P: m.P.map((v) => v * k) };
 
 function findMasks(imgs, platform, dir, key) {
   const groups = new Map(), result = imgs.map(() => null), pending = [];
@@ -288,31 +302,28 @@ function findMasks(imgs, platform, dir, key) {
   for (const idxs of groups.values()) {
     const g = idxs.map((i) => imgs[i]), d = g.length >= 3 ? detectGroup(g, platform, dir, key) : null;
     if (!d) { pending.push(...idxs); continue; }
-    const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, color } = estimateAlpha(g, mask);
+    const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, P } = estimateModel(g, mask);
     const a = []; for (let i = 0; i < mask.length; i++) if (mask[i]) a.push(alpha[i]);
     if (percentile(a, 90) < MIN_ALPHA_P90) { pending.push(...idxs); continue; }   // «знак» оказался совпадением сюжета
-    const al = scaleA(alpha, gainFor(g, alpha, color));
-    if (dir) saveCache(dir, platform, w, h, mask, al, color);
-    for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { mask, alpha: al, color, how: 'found' };   // на этом фото знака нет — не трогаем
+    const md = scaleM({ mask, alpha, P }, gainFor(g, alpha, P));
+    if (dir) saveCache(dir, platform, w, h, mask, md.alpha, md.P);
+    for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { ...md, how: 'found' };   // на этом фото знака нет — не трогаем
   }
   if (pending.length && dir) {   // мало фото такого размера — берём запомненный знак площадки
     const c = loadCache(dir, platform);
     // только тот же формат кадра (вертикальное ≠ горизонтальное) и только если знак на фото правда виден на этом месте
     if (c) for (const i of pending) {
       const { w, h } = imgs[i]; if (Math.abs(w / h - c.w / c.h) > 0.03 * (c.w / c.h)) continue;
-      const f = w === c.w && h === c.h ? { mask: c.mask, alpha: c.alpha, color: c.color, how: 'cache' } : { mask: fitNearest(c.mask, c.w, c.h, w, h), alpha: fitLinear(c.alpha, c.w, c.h, w, h), color: c.color, how: 'cache' };
+      const f = w === c.w && h === c.h ? { mask: c.mask, alpha: c.alpha, P: c.P, how: 'cache' } : { mask: fitNearest(c.mask, c.w, c.h, w, h), alpha: fitLinear(c.alpha, c.w, c.h, w, h), P: fitLinear3(c.P, c.w, c.h, w, h), how: 'cache' };
       if (fitScore(imgs[i], f.alpha) >= FIT_MIN) result[i] = f;
     }
   }
   return result;
 }
 
-function remove(img, mask, alpha, color) {
+function remove(img, mask, alpha, P) {
   const { w, h } = img, out = new Uint8Array(img.px);
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue; const a = alpha[i], k = Math.max(1 - a, 0.05);
-    for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.max(0, Math.min(255, Math.round((img.px[i * 3 + c] - a * color) / k)));
-  }
+  for (let i = 0; i < mask.length; i++) if (mask[i]) unmix(img.px, i * 3, alpha[i], P, i * 3, out, i * 3);
   // на краях букв остаётся тонкий след от сжатия JPEG — подчищаем медианой 5×5
   const a8 = new Uint8Array(w * h); for (let i = 0; i < a8.length; i++) a8[i] = Math.min(255, alpha[i] * 255);
   const dl = dilate(a8, w, h, rect3), er = erode(a8, w, h, rect3), med = new Uint8Array(out), v = new Uint8Array(25);
@@ -323,8 +334,11 @@ function remove(img, mask, alpha, color) {
   // почти непрозрачные места и пересветы вычитанием не вернуть — дорисовываем
   let bad = new Uint8Array(w * h), any = false;
   for (let i = 0; i < bad.length; i++) {
+    if (!mask[i]) continue;
     const p = img.px, mx = Math.max(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]), mn = Math.min(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-    if (alpha[i] > 0.8 || (mask[i] && (color ? mx >= 250 : mn <= 5))) { bad[i] = 255; any = true; }
+    // светлый знак на пересвете / тёмный на провале — вычитанием не вернуть
+    const light = P[i * 3] + P[i * 3 + 1] + P[i * 3 + 2] > alpha[i] * 3 * 128;
+    if (alpha[i] > 0.8 || (alpha[i] > 0.04 && (light ? mx >= 250 : mn <= 5))) { bad[i] = 255; any = true; }
   }
   const res = { w, h, px: med };
   if (any) {
@@ -345,7 +359,7 @@ function cleanPhotos(bufs, platform, dir, key) {
     if (!im) return { buf: null, why: 'не JPEG или битый файл' };
     if (!found[i]) return { buf: null, why: 'знак площадки не найден' };
     try {
-      const out = remove(im, found[i].mask, found[i].alpha, found[i].color), r = fitScore(out, found[i].alpha);
+      const out = remove(im, found[i].mask, found[i].alpha, found[i].P), r = fitScore(out, found[i].alpha);
       if (r >= RESID_MAX) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
       return { buf: encodeImg(out), how: found[i].how, resid: +r.toFixed(2) };
     } catch (e) { return { buf: null, why: e.message }; }
@@ -376,4 +390,4 @@ function cleanAsync(bufs, platform, dir, key) {
 const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform));
 const cachePath = cacheFile;
 
-module.exports = { WM_V, OUT_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateAlpha, edges, resizeArea, gray, ellipse } };
+module.exports = { WM_V, OUT_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
