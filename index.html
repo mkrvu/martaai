@@ -181,10 +181,10 @@ html[data-theme=light] .rq b,html[data-theme=light] .rbt b{color:#5b3fd0}html[da
 html[data-theme=light] .ft{background:rgba(0,0,0,.06)}html[data-theme=light] .ft.ftsel{color:#fff;background:#7c5cf0}
 .frow.wmbgo{border-bottom:.5px solid var(--sep);margin-bottom:6px}
 .wmbav{border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#6aa8ff,#7c5cf0)}
-.wmbin{justify-content:center;padding-top:10px}.wmbh{flex:1;text-align:center;font-size:13.5px;line-height:18px;color:var(--sub);padding:8px 14px;border-radius:16px;background:rgba(44,44,48,.6)}
-.wmbr{display:flex;flex-direction:column;gap:4px;align-self:flex-start;max-width:min(384px,88%);width:100%}.wmbx{display:flex;align-items:flex-end;gap:8px}.wmbx .b{max-width:none;flex:1;min-width:0}.wmbr>.kb{margin-right:42px}.wmbr .kb{margin-top:1px}
+
+.wmbr{display:flex;flex-direction:column;gap:4px;align-self:flex-start;max-width:min(384px,88%);width:100%}.wmbx{display:flex;align-items:flex-end;gap:8px}.wmbx .b{max-width:none;min-width:0}.wmbc{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}.wmbc:has(.palb){flex:1}.wmbc>.b.b{width:auto;max-width:none;align-self:stretch;margin:0}.wmbx.hk>.fwd{margin-bottom:44px}.wmbsp{flex:none;height:max(12px,env(safe-area-inset-bottom))}.wmbr .kb{margin-top:1px}
 .wmrun{display:flex;align-items:center;gap:8px}.wmore{background:rgba(0,0,0,.55);color:#fff;font-size:22px;font-weight:600;aspect-ratio:1;border-radius:inherit}
-html[data-theme=light] .wmbh{background:rgba(255,255,255,.8)}
+
 .kb{display:grid;gap:3px;grid-template-columns:repeat(var(--c,2),minmax(0,1fr))}
 .kbb{background:rgba(54,54,64,.9);border-radius:10px;min-height:38px;padding:0 8px;font-size:14.5px;font-weight:500;transition:transform .12s,background .2s}
 .kbb:hover{background:rgba(80,80,92,.7)}.kbb:active{transform:scale(.97)}
@@ -807,7 +807,7 @@ function openChat(id){
  <div class="msgs" id="msgs"><div class="wrap" id="wrap">${c.msgs.length?'':'<div class="empty">Здесь пока нет сообщений</div>'}</div></div><button class="dnb glass" id="dnb" type="button" aria-label="К последним сообщениям"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><b></b></button>${sugg}
  <div class="mode ${mode&&!c.marta?'show':''}" id="mode">${logo(18)} Комментарий для Марты — клиент его не увидит<button class="xx" id="mx" aria-label="Выйти из режима комментария">×</button></div>
  <div id="qbar"></div>
- ${c.wmb?'<div class="inbar wmbin"><div class="wmbh">Перешлите сюда квартиру из Базы или из чата клиента, или фото, которое прислал клиент</div></div>':''}<div class="inbar"${c.wmb?' style="display:none"':''}>${c.marta?'':`<button class="clip" id="clip" aria-label="Прикрепить фото" title="Прикрепить фото"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg></button><input type="file" id="clipF" accept="image/*" multiple hidden>`}<div class="field ${mode?'onm':''}" id="fld"><textarea id="inp" rows="1" autocomplete="off" enterkeyhint="${FINE.matches?'send':'enter'}" placeholder="${ph(c)}"></textarea></div><span id="sendWrap"></span></div>`;
+ ${c.wmb?'<div class="wmbsp"></div>':''}<div class="inbar"${c.wmb?' style="display:none"':''}>${c.marta?'':`<button class="clip" id="clip" aria-label="Прикрепить фото" title="Прикрепить фото"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg></button><input type="file" id="clipF" accept="image/*" multiple hidden>`}<div class="field ${mode?'onm':''}" id="fld"><textarea id="inp" rows="1" autocomplete="off" enterkeyhint="${FINE.matches?'send':'enter'}" placeholder="${ph(c)}"></textarea></div><span id="sendWrap"></span></div>`;
  const w=$('#wrap');w.innerHTML+=c.msgs.map(m=>mHTML(c,m)).join('');setTimeout(vwfScan,60);
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.scrollTop=ms.scrollHeight;c.dnN=0;
@@ -832,7 +832,9 @@ function wmrHTML(m){const id=`data-m="${m.id}"`,it=m.it,T=`<span class="t">${m.t
  const kb=n?`<div class="kb" style="--c:1"><button class="kbb pr" data-wa="save" data-wi="${it.id}">Сохранить все фото</button></div>`:'';
  // «Переслать» — круглая кнопка сбоку от альбома, как у квартир в обычном чате
  const fw=n?`<button class="fwd" type="button" data-wa="fwd" data-wi="${it.id}" aria-label="Переслать клиенту" title="Переслать клиенту">${ICON.fwd}</button>`:'';
- return`<div class="wmbr" ${id}><div class="wmbx"><div class="b in ${n?'palb hascap':''}">${alb}${cap?`<div class="cap">${esc(cap)}</div>`:''}${T}</div>${fw}</div>${kb}</div>`}
+ // фото последнего ответа заранее подгружаем: на iPhone окно «Сохранить» открывается только сразу по нажатию
+ if(n&&it.id&&WMB.items[WMB.items.length-1]===it)setTimeout(()=>wmbBlobs(it).catch(()=>{}),600);
+ return`<div class="wmbr" ${id}><div class="wmbx${kb?' hk':''}"><div class="wmbc"><div class="b in ${n?'palb hascap':''}">${alb}${cap?`<div class="cap">${esc(cap)}</div>`:''}${T}</div>${kb}</div>${fw}</div></div>`}
 function mHTML(c,m){
  if(m.t==='wmr')return wmrHTML(m);
  // одна галочка всегда: Telegram не сообщает боту, прочитал ли клиент — не создаём ложного впечатления
@@ -925,13 +927,19 @@ function wmbBuild(){const c=C.wmb;if(!c)return;const ms=[];let day='';
  if(openId==='wmb'){const w=$('#wrap'),ms0=$('#msgs'),nb=nearBottom();w.innerHTML=c.msgs.map(m=>mHTML(c,m)).join('');if(nb)ms0.scrollTop=ms0.scrollHeight}
  renderList();for(const it of WMB.items.slice(-3))if(it.st==='ok'&&it.photos.length)wmbBlobs(it)}
 // фото заранее в память: «Сохранить» на iPhone должен открыть меню сразу по нажатию, без ожидания сети
-function wmbBlobs(it){if(WMB.blobs[it.id])return WMB.blobs[it.id];return WMB.blobs[it.id]=Promise.all(it.photos.map((u,i)=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new File([b],`marta-${it.id}-${i+1}.jpg`,{type:'image/jpeg'})))).catch(e=>{delete WMB.blobs[it.id];throw e})}
+function wmbBlobs(it){if(WMB.blobs[it.id])return WMB.blobs[it.id];return WMB.blobs[it.id]=Promise.all(it.photos.map((u,i)=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new File([b],`marta-${it.id}-${i+1}.jpg`,{type:'image/jpeg'})))).then(fs=>{(WMB.files=WMB.files||{})[it.id]=fs;return fs}).catch(e=>{delete WMB.blobs[it.id];throw e})}
 async function wmbSend(body,what){try{await api('/api/wmb',{body});toast(what+' — в Антизнаке, убираю водяные знаки');WMB.sig='';wmbLoad()}catch(er){toast(mErrText(er))}}
-async function wmbSave(it,btn){btn.disabled=true;const t=btn.textContent;btn.textContent='Готовлю фото…';
- try{const fs=await wmbBlobs(it);
-  if(navigator.canShare&&navigator.canShare({files:fs})){try{await navigator.share({files:fs})}catch(e){if(e&&e.name!=='AbortError')throw e}}
-  else for(const f of fs){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);await sleep(250)}}
- catch(e){toast('Не получилось сохранить фото')}finally{btn.disabled=false;btn.textContent=t}}
+// «Сохранить все фото»: на телефоне — системное окно «Поделиться» (там «Сохранить N изображений»). Его можно открыть
+// только сразу по нажатию: если фото ещё качаются, сначала докачиваем и просим нажать ещё раз
+function wmbSaveNow(fs){
+ if(navigator.canShare&&navigator.canShare({files:fs})){navigator.share({files:fs}).catch(e=>{if(e&&e.name!=='AbortError')toast('Не получилось открыть сохранение. Нажмите ещё раз')});return}
+ (async()=>{for(const f of fs){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);await sleep(250)}})()}
+async function wmbSave(it,btn){const fs=(WMB.files||{})[it.id];
+ if(fs){btn.textContent='Сохранить все фото';wmbSaveNow(fs);return}
+ btn.disabled=true;btn.textContent='Загружаю фото…';
+ try{const got=await wmbBlobs(it);btn.disabled=false;
+  if(navigator.canShare&&navigator.canShare({files:got}))btn.textContent='Фото готовы — нажмите, чтобы сохранить';else{btn.textContent='Сохранить все фото';wmbSaveNow(got)}}
+ catch(e){btn.disabled=false;btn.textContent='Сохранить все фото';toast('Не получилось загрузить фото. Проверьте интернет и попробуйте ещё раз')}}
 function wmbFwd(it){
  if(it.k==='flat'){baseCardLoad(it.fid).then(()=>baseFwd(it.fid)).catch(er=>toast(mErrText(er)));return}
  const list=order.filter(id=>C[id]&&C[id].real);let q='';
