@@ -100,11 +100,63 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const photoUrl = (base, f) => `${base}/p/${f}?s=${sign(f)}`;
   const baseOf = (req) => (String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || req.headers['x-forwarded-host'] ? 'https' : 'http') + '://' + String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   const short = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  // ---------- Метро: сколько минут пешком (как в Кейби) ----------
+  // Для дома берём до 3 ближайших станций не дальше 2,5 км по прямой и строим пеший маршрут (бесплатный OSRM,
+  // запросы по одному с паузой — так просят его правила). «У метро» — не дальше 25 минут пешком.
+  // Пока маршрут не посчитан или сервис недоступен — оценка по прямой (×1,3 на петляние улиц, 75 м в минуту).
+  const ROUTE = process.env.MARTA_ROUTING || 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/';
+  const W_STRAIGHT = 2500, W_MAX = 25, W_PAUSE = +process.env.MARTA_ROUTE_PAUSE || 1500, WALKS = [5, 10, 15, 20, 25];
+  const BUNDLED_ST = require('./marta-podbor/stations').map((x) => ({ name: x.name, lat: +x.lat, lng: +x.lng }));
+  const stationsList = () => { const st = (crm.stations || []).filter((x) => x && x.name && Number.isFinite(+x.lat) && Number.isFinite(+x.lng) && +x.lat).map((x) => ({ name: String(x.name), lat: +x.lat, lng: +x.lng })); return st.length ? st : BUNDLED_ST; };
+  const hav = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r, x = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
+  const llOf = (o) => { const la = +o.lat, lo = +o.lng; return Number.isFinite(la) && Number.isFinite(lo) && la && lo ? [la, lo] : null; };
+  const wKey = (ll) => ll[0].toFixed(5) + ',' + ll[1].toFixed(5);
+  const wEst = (d) => Math.max(1, Math.ceil(d * 1.3 / 75));
+  db.walk = db.walk || {};   // координаты дома → { at, st: { станция: минут }, e: 1 — оценка, маршрут не построился }
+  // минуты пешком до станции: посчитанный маршрут или оценка; names — только эти станции (иначе любая)
+  function walkList(o, names) {
+    const ll = llOf(o); if (!ll) return [];
+    const st = stationsList().filter((x) => !names || names.includes(x.name)), w = db.walk[wKey(ll)];
+    return st.map((x) => { const d = hav(ll, [x.lat, x.lng]); if (d > W_STRAIGHT) return null; const m = w && w.st && w.st[x.name] != null ? w.st[x.name] : wEst(d); return { n: x.name, m, a: !w || !!w.e || w.st[x.name] == null }; })
+      .filter((x) => x && x.m <= W_MAX).sort((a, b) => a.m - b.m);
+  }
+  const walkNear = (o) => walkList(o)[0] || null;
+  let wBusy = false, wFail = 0, wDown = 0;
+  async function routeMin(ll, s) {
+    const r = await fetch(`${ROUTE}${ll[1]},${ll[0]};${s.lng},${s.lat}?overview=false`, { headers: { 'user-agent': 'MartaAI/1.0' }, signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error('маршрут: ' + j.code);
+    return Math.max(1, Math.ceil(j.routes[0].duration / 60));
+  }
+  async function walkTick() {
+    if (wBusy || !crm.objects.length) return; wBusy = true; let n = 0;
+    try {
+      const st = stationsList(), sig = st.map((x) => x.name + x.lat.toFixed(4) + x.lng.toFixed(4)).join('|');
+      if (db.walkSig !== sig) { db.walk = {}; db.walkSig = sig; }   // станции поменялись — считаем заново
+      for (const o of crm.objects) {
+        const ll = llOf(o); if (!ll) continue;
+        const k = wKey(ll), old = db.walk[k];
+        if (old && !(old.e && Date.now() - old.at > 864e5)) continue;   // оценку пробуем уточнить раз в сутки
+        const near = st.map((x) => ({ x, d: hav(ll, [x.lat, x.lng]) })).sort((a, b) => a.d - b.d).filter((y, i) => i < 3 && y.d <= W_STRAIGHT);
+        const out = {}; let e = 0;
+        for (const { x, d } of near) {
+          if (Date.now() < wDown) { out[x.name] = wEst(d); e = 1; continue; }
+          try { out[x.name] = await routeMin(ll, x); wFail = 0; } catch (er) { out[x.name] = wEst(d); e = 1; if (++wFail >= 5) { wDown = Date.now() + 3600e3; console.error('метро: сервис маршрутов не отвечает, час считаю по прямой:', er.message); } }
+          await sleep(W_PAUSE);
+        }
+        db.walk[k] = { at: Date.now(), st: out, ...(e ? { e: 1 } : {}) };
+        if (++n % 20 === 0) save();
+      }
+    } finally { wBusy = false; if (n) save(); }
+  }
+  setInterval(() => walkTick().catch((e) => console.error('метро:', e.message)), 60000).unref();
+  setTimeout(() => walkTick().catch((e) => console.error('метро:', e.message)), 15000).unref();
+
   function card(o, base) {
     const d = o.cd || {};
     return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!o.ku, area: d.totalArea || null, kitchen: d.kitchenArea || null,
       floor: d.floor ?? null, floors: d.floors ?? null, district: d.district || '', repair: d.repair || '', amen: Array.isArray(d.amen) ? d.amen : [],
-      about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
+      about: short(o.about, 1500), whom: short(o.whom, 300), src: o.src || 'crm', metro: o.metro || '', walk: walkNear(o), created: o.created, updated: o.updated, lat: o.lat, lng: o.lng,
       photos: (o.photos || []).slice(0, 30).map((f) => photoUrl(base, f) + '&w=1') };
   }
 
@@ -203,10 +255,17 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const DEF_F = { src: SRCS.slice(), age: 120 };
   const normF = (f) => { if (!f || typeof f !== 'object') return { ...DEF_F, src: DEF_F.src.slice() };
     const src = Array.isArray(f.src) ? SRCS.filter((k) => f.src.includes(k)) : DEF_F.src.slice();
-    return { src, age: f.age === 0 || AGES.includes(+f.age) ? +f.age : DEF_F.age }; };
+    const names = new Set(stationsList().map((x) => x.name)), ms = Array.isArray(f.ms) ? [...new Set(f.ms.map(String))].filter((x) => names.has(x)).slice(0, 30) : [];
+    return { src, age: f.age === 0 || AGES.includes(+f.age) ? +f.age : DEF_F.age, mw: WALKS.includes(+f.mw) ? +f.mw : 0, ms }; };
   const ageH = (o) => { const t = Date.parse(o.created || o.updated || 0); return t ? (Date.now() - t) / 36e5 : Infinity; };
-  const fPass = (f) => { const on = new Set(f.src); return (o) => { const k = srcKey(o); if (!on.has(k)) return false; return !(SOBY.has(o.src) && f.age && ageH(o) > f.age); }; };
+  // mw — не дальше стольких минут пешком до метро (до выбранных станций, если они отмечены, иначе до любой)
+  const fPass = (f) => { const on = new Set(f.src); return (o) => { const k = srcKey(o); if (!on.has(k)) return false; if (SOBY.has(o.src) && f.age && ageH(o) > f.age) return false;
+    if (f.mw) { const w = walkList(o, f.ms && f.ms.length ? f.ms : null)[0]; if (!w || w.m > f.mw) return false; } return true; }; };
   const poolOf = (f, list) => (list || crm.objects).filter(fPass(f));
+  // почему пусто: если без ограничения по метро квартиры есть — дело в метро
+  const emptyPoolMsg = (f) => f.mw && poolOf({ ...f, mw: 0 }).length
+    ? `Нет квартир не дальше ${f.mw} минут пешком до ${f.ms.length ? (f.ms.length === 1 ? 'метро ' + f.ms[0] : 'выбранных станций') : 'метро'} — увеличьте время или выберите другие станции`
+    : 'В выбранных источниках нет квартир — включите больше источников или увеличьте срок публикации';
   // сколько квартир у каждого источника: всего и для каждого «не позднее N часов»
   let srcCnt = null, srcCntAt = 0;
   function srcCounts() {
@@ -577,7 +636,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     },
     async handle(req, res, p, a) {
       // подбор: свободный текст запроса клиента
-      if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length), src: srcCounts().by, ages: AGES, def: DEF_F }, req), true;
+      if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length), src: srcCounts().by, ages: AGES, def: DEF_F, walks: WALKS, stations: stationsList() }, req), true;
       if (p === '/api/ping' && req.method === 'POST') {
         const now = Date.now(), last = lastPing.get(a.user.id) || 0;
         if (now - last >= 50e3) { mon(a.user.id).scr += Math.min(60, Math.round((now - last) / 1000)); lastPing.set(a.user.id, now); save(); }
@@ -608,7 +667,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
           if (b.f) cl.f = normF(b.f);
           const pool = poolOf(normF(cl.f)); run.n = pool.length;
-          if (!pool.length) { RUN.delete(key); return send(res, 400, { error: 'В выбранных источниках нет квартир — включите больше источников или увеличьте срок публикации' }, req), true; }
+          if (!pool.length) { RUN.delete(key); return send(res, 400, { error: emptyPoolMsg(normF(cl.f)) }, req), true; }
           runMatch(a, text, budget, base, (f) => { run.p = f; }, { note: cmtOf(cl), pool }).then((out) => {
             mergePick(a.user.id, chat, out, text, base, false, !!b.reset); bump && bump(a.user.id); save();
             if (out.ok && notify) { const n = out.items.length, ch = db.chats[a.user.id][chat], w = n % 10 === 1 && n % 100 !== 11 ? 'квартира' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'квартиры' : 'квартир';
@@ -618,7 +677,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           return send(res, 202, { running: true }, req), true;
         }
         const pool = poolOf(normF(b.f));
-        if (!pool.length) return send(res, 400, { error: 'В выбранных источниках нет квартир — включите больше источников или увеличьте срок публикации' }, req), true;
+        if (!pool.length) return send(res, 400, { error: emptyPoolMsg(normF(b.f)) }, req), true;
         const out = await runMatch(a, text, budget, base, null, { pool });
         return send(res, out.ok ? 200 : 400, out.ok ? out : { error: out.error }, req), true;
       }
