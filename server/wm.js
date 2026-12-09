@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 3;                                           // версия очищенных копий (3: модель знака с тенью) — старые пересчитываются
+const OUT_V = 4;                                           // версия очищенных копий (4: модель с тенью + запасная + старая память) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 function decodeImg(buf) {
@@ -238,7 +238,16 @@ function estimateModel(imgs, mask) {
     const y = (i / cw) | 0, x = i - y * cw, g = (y + b.y0) * w + x + b.x0, pv = imn - sl * jm;
     alpha[g] = 1 - sl; P[g * 3] = P[g * 3 + 1] = P[g * 3 + 2] = pv;
   }
-  return { alpha, P };
+  // запасная (прежняя) модель: весь знак одного цвета — белый или чёрный, прозрачность — медиана по фото
+  const diffs = est.map(([crop, bg]) => { const d = []; for (let i = 0; i < mc.length; i++) if (mc[i]) for (let c = 0; c < 3; c++) d.push(crop[i * 3 + c] - bg[i * 3 + c]); return median(d); });
+  const color = median(diffs) >= 0 ? 255 : 0, alphaL = new Float32Array(w * h), PL = new Float32Array(w * h * 3), v = [];
+  for (let i = 0; i < mc.length; i++) {
+    if (!mc[i]) continue; v.length = 0;
+    for (const [crop, bg] of est) for (let c = 0; c < 3; c++) { const den = color - bg[i * 3 + c]; if (Math.abs(den) > 40) v.push((crop[i * 3 + c] - bg[i * 3 + c]) / den); }
+    const a = Math.max(0, Math.min(0.95, v.length ? median(v) : 0)), y = (i / cw) | 0, x = i - y * cw, g = (y + b.y0) * w + x + b.x0;
+    alphaL[g] = a; PL[g * 3] = PL[g * 3 + 1] = PL[g * 3 + 2] = a * color;
+  }
+  return { alpha, P, alt: { alpha: alphaL, P: PL } };
 }
 // ---------- память о знаке площадки ----------
 const WM_V = 2;   // 2: надписи камер больше не считаются знаком площадки (атлас мест знака)
@@ -249,7 +258,17 @@ function saveCache(dir, platform, w, h, mask, alpha, P) {
   const f = cacheFile(dir, platform);
   fs.writeFileSync(f + '.tmp', Buffer.concat([head, Buffer.from(mask), Buffer.from(alpha.buffer, alpha.byteOffset, alpha.byteLength), Buffer.from(P.buffer, P.byteOffset, P.byteLength)]), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
 }
+function loadLegacy(dir, platform) {   // wm2: маска, прозрачность и один цвет на весь знак
+  try {
+    const b = fs.readFileSync(path.join(dir, 'wm2-' + platform.replace(/[^a-z]/g, '') + '.bin')), w = b.readUInt32LE(0), h = b.readUInt32LE(4), color = b.readUInt32LE(8), n = w * h;
+    if (b.length !== 16 + n * 5) return null;
+    const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), alpha = new Float32Array(ab.slice(16 + n, 16 + n * 5)), P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) P[i * 3] = P[i * 3 + 1] = P[i * 3 + 2] = alpha[i] * color;
+    return { w, h, mask: new Uint8Array(ab, 16, n).slice(), alpha, P };
+  } catch { return null; }
+}
 function loadCache(dir, platform) {
+  if (!fs.existsSync(cacheFile(dir, platform))) return loadLegacy(dir, platform);
   try {
     const b = fs.readFileSync(cacheFile(dir, platform)), w = b.readUInt32LE(0), h = b.readUInt32LE(4), n = w * h;
     if (b.length !== 16 + n * 17) return null;
@@ -302,10 +321,11 @@ function findMasks(imgs, platform, dir, key) {
   for (const idxs of groups.values()) {
     const g = idxs.map((i) => imgs[i]), d = g.length >= 3 ? detectGroup(g, platform, dir, key) : null;
     if (!d) { pending.push(...idxs); continue; }
-    const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, P } = estimateModel(g, mask);
+    const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, P, alt } = estimateModel(g, mask);
     const a = []; for (let i = 0; i < mask.length; i++) if (mask[i]) a.push(alpha[i]);
     if (percentile(a, 90) < MIN_ALPHA_P90) { pending.push(...idxs); continue; }   // «знак» оказался совпадением сюжета
-    const md = scaleM({ mask, alpha, P }, gainFor(g, alpha, P));
+    const md = scaleM({ mask, alpha, P }, gainFor(g, alpha, P)), ad = scaleM({ mask, ...alt }, gainFor(g, alt.alpha, alt.P));
+    md.alt = { alpha: ad.alpha, P: ad.P };
     if (dir) saveCache(dir, platform, w, h, mask, md.alpha, md.P);
     for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { ...md, how: 'found' };   // на этом фото знака нет — не трогаем
   }
@@ -359,9 +379,11 @@ function cleanPhotos(bufs, platform, dir, key) {
     if (!im) return { buf: null, why: 'не JPEG или битый файл' };
     if (!found[i]) return { buf: null, why: 'знак площадки не найден' };
     try {
-      const out = remove(im, found[i].mask, found[i].alpha, found[i].P), r = fitScore(out, found[i].alpha);
+      const f = found[i];
+      let out = remove(im, f.mask, f.alpha, f.P), r = fitScore(out, f.alpha), how = f.how;
+      if (r >= RESID_MAX && f.alt) { const o2 = remove(im, f.mask, f.alt.alpha, f.alt.P), r2 = fitScore(o2, f.alt.alpha); if (r2 < r) { out = o2; r = r2; how += '-alt'; } }
       if (r >= RESID_MAX) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
-      return { buf: encodeImg(out), how: found[i].how, resid: +r.toFixed(2) };
+      return { buf: encodeImg(out), how, resid: +r.toFixed(2) };
     } catch (e) { return { buf: null, why: e.message }; }
   });
 }
@@ -387,7 +409,7 @@ function worker() {
 function cleanAsync(bufs, platform, dir, key) {
   return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, bufs, platform, dir, key }); });
 }
-const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform));
+const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform)) || fs.existsSync(path.join(dir, 'wm2-' + platform.replace(/[^a-z]/g, '') + '.bin'));
 const cachePath = cacheFile;
 
 module.exports = { WM_V, OUT_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
