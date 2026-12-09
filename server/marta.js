@@ -196,8 +196,10 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const PF_Q = [], PF_SET = new Set(); let pfRun = 0;
   function prefetch(ids) {
     const by = new Map(crm.objects.map((o) => [o.id, o])), lists = ids.map((id) => (by.get(id) || {}).photos || []);
-    for (let k = 0; k < 8; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !fs.existsSync(path.join(PH_DIR, 't-' + f)) && !fs.existsSync(path.join(PH_DIR, 't-' + f + '.none'))) { PF_SET.add(f); PF_Q.push(f); } }
-    while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const f = PF_Q.shift(); try { await photoFile(f); await thumbFile(f); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
+    // 10 — столько плиток в коллаже; первое фото — крупная копия, остальные — ещё и маленькая (360 px) для плиток
+    const done = (f, k) => fs.existsSync(path.join(PH_DIR, 't-' + f + '.none')) || (fs.existsSync(path.join(PH_DIR, 't-' + f)) && (!k || fs.existsSync(path.join(PH_DIR, 's-' + f)) || fs.existsSync(path.join(PH_DIR, 's-' + f + '.none'))));
+    for (let k = 0; k < 10; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !done(f, k)) { PF_SET.add(f); PF_Q.push([f, k]); } }
+    while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const [f, k] = PF_Q.shift(); try { await photoFile(f); await thumbFile(f); if (k) await thumbFile(f, true); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
   }
   // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
   async function tgForm(method, fields, files) {
