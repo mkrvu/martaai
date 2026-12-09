@@ -243,6 +243,56 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); } catch (e) { console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
   }
 
+  // ---------- бот «Антизнак»: риелтор присылает квартиру или фото клиента — получает фото без водяных знаков ----------
+  // Чат только внутри Марты. db.wmb[uid] — последние 40 запросов: { id, at, k: 'flat'|'photo', fid, chat, title, st, files, n, why }
+  db.wmb = db.wmb || {};
+  const WMB_MAX = 40, WMB_PL = ['avito', 'cian', 'yandex', 'youla'];
+  for (const L of Object.values(db.wmb)) for (const it of L) if (it.st === 'run') { it.st = 'err'; it.why = 'Сервер перезапускался — пришлите ещё раз'; }
+  const wmbList = (uid) => (db.wmb[uid] = db.wmb[uid] || []);
+  const flatTitle = (o) => { const c = card(o, ''); return [c.rooms, c.area ? c.area + ' м²' : '', c.addr].filter(Boolean).join(', '); };
+  async function tgBuf(fileId) {
+    const fi = await tg('getFile', { file_id: fileId });
+    const r = await fetch(`${TG_API}/file/bot${db.settings.botToken}/${fi.file_path}`, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error('фото не скачалось из Telegram');
+    return Buffer.from(await r.arrayBuffer());
+  }
+  async function wmbRun(uid, it) {
+    try {
+      if (it.k === 'flat') {
+        const o = crm.objects.find((x) => x.id === it.fid); if (!o) throw new Error('Квартиры уже нет в базе');
+        const want = (o.photos || []).slice(0, 30); if (!want.length) throw new Error('У квартиры нет фото');
+        if (!wmOf(o)) { for (const f of want) await photoFile(f); it.files = want.filter((f) => fs.existsSync(path.join(PH_DIR, f))); it.n = want.length; it.why = 'Знака нет: квартира не с площадки, фото как есть'; }
+        else { const r = await wmClean(o); it.files = r.files.filter((f, i) => r.ok[i] === 1).map((f) => 'w-' + f); it.n = want.length;
+          if (it.files.length < it.n) it.why = it.files.length ? `Не получилось очистить ${it.n - it.files.length} из ${it.n} — их не показываю` : 'Знак убрать не получилось ни на одном фото'; }
+      } else {
+        const ch = (db.chats[uid] || {})[it.chat]; if (!ch) throw new Error('Чат не найден');
+        const ms = it.ids.map((id) => ch.msgs.find((x) => x.id === id)).filter((x) => x && x.f && (x.k === 'photo' || x.w));
+        if (!ms.length) throw new Error('В сообщении нет фото');
+        const bufs = []; for (const m of ms) bufs.push(await tgBuf(m.f));
+        // площадка неизвестна: пробуем знаки, которые Марта уже знает, берём ту, где очистилось больше всего фото
+        let best = null;
+        for (const pl of WMB_PL) {
+          if (!wm.hasCache(PH_DIR, pl) && bufs.length < 3) continue;
+          const out = await wm.cleanAsync(bufs, pl, PH_DIR, null); if (!out || out.error) continue;
+          const n = out.filter((x) => x && x.buf).length; if (n && (!best || n > best.n)) best = { pl, out, n };
+        }
+        it.n = bufs.length; it.files = [];
+        if (best) { best.out.forEach((x, i) => { if (!x || !x.buf) return; const f = `wb-${uid}-${it.id}-${i}.jpg`; fs.writeFileSync(path.join(PH_DIR, f), Buffer.from(x.buf), { mode: 0o600 }); it.files.push(f); });
+          it.pl = WMN[best.pl]; if (best.n < it.n) it.why = `Знак ${WMN[best.pl]} убран с ${best.n} из ${it.n} фото, остальные не показываю`; }
+        else it.why = 'Знакомого водяного знака не нашла. Если он там есть, пришлите квартиру из Базы — по ней я учусь';
+      }
+      it.st = 'ok';
+    } catch (e) { it.st = 'err'; it.why = e.message || 'Не получилось'; }
+    it.done = Date.now(); bump && bump(uid); save();
+  }
+  function wmbAdd(uid, x) {
+    const L = wmbList(uid), it = { id: (L.length ? L[L.length - 1].id : 0) + 1, at: Date.now(), st: 'run', files: [], ...x };
+    L.push(it); if (L.length > WMB_MAX) { for (const old of L.splice(0, L.length - WMB_MAX)) for (const f of old.files || []) if (f.startsWith('wb-')) try { fs.unlinkSync(path.join(PH_DIR, f)); } catch {} }
+    save(); wmbRun(uid, it); return it;
+  }
+  const wmbPub = (it, base) => ({ id: it.id, at: it.at, k: it.k, fid: it.fid, title: it.title, st: it.st, n: it.n || 0, why: it.why || '', done: it.done || 0,
+    photos: (it.files || []).map((f) => photoUrl(base, f)) });
+
   // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
   async function tgForm(method, fields, files) {
     const fd = new FormData();
@@ -255,7 +305,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   async function photo(req, res, f) {
     const url = new URL(req.url, 'http://x');
-    if (f.startsWith('w-')) {   // очищенная от знака копия (для проверки в админке)
+    if (f.startsWith('w-') || f.startsWith('wb-')) {   // очищенная от знака копия (для проверки в админке и для бота «Антизнак»)
       const file = path.join(PH_DIR, f);
       if (url.searchParams.get('s') !== sign(f) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
@@ -748,10 +798,23 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }
       const ua = p.match(/^\/u\/(\d+)\.jpg$/); if (ua) { await userAvatar(req, res, ua[1]); return true; }
-      const m = p.match(/^\/p\/((?:w-)?(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
+      const m = p.match(/^\/p\/((?:w-)?(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg|wb-\d+-\d+-\d+\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
     async handle(req, res, p, a) {
+      if (p === '/api/wmb') {
+        if (req.method === 'GET') return send(res, 200, { items: wmbList(a.user.id).map((it) => wmbPub(it, baseOf(req))) }, req), true;
+        const b = await body(req), L = wmbList(a.user.id);
+        if (L.filter((x) => x.st === 'run').length >= 3) return send(res, 429, { error: 'Уже чищу три запроса, подождите минуту' }, req), true;
+        let it;
+        if (b.flat != null) { const o = crm.objects.find((x) => x.id === +b.flat); if (!o) return send(res, 404, { error: 'Квартиры уже нет в базе' }, req), true;
+          it = wmbAdd(a.user.id, { k: 'flat', fid: o.id, title: flatTitle(o) }); }
+        else if (b.chat != null && Array.isArray(b.ids)) { const ch = (db.chats[a.user.id] || {})[String(b.chat)]; if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+          it = wmbAdd(a.user.id, { k: 'photo', chat: String(b.chat), ids: b.ids.map(Number).slice(0, 30), title: `${Math.min(b.ids.length, 30)} фото от клиента ${ch.name}` }); }
+        else return send(res, 400, { error: 'Пришлите квартиру или фото' }, req), true;
+        bump && bump(a.user.id);
+        return send(res, 200, { item: wmbPub(it, baseOf(req)) }, req), true;
+      }
       // подбор: свободный текст запроса клиента
       if (p === '/api/match/limits') return send(res, 200, { left: null, count: crm.objects.length, ready: !!(S.openaiKey && crm.objects.length), src: srcCounts().by, ages: AGES, def: DEF_F, walks: WALKS, stations: stationsList() }, req), true;
       if (p === '/api/ping' && req.method === 'POST') {

@@ -172,6 +172,12 @@ html[data-theme=light] .rq b,html[data-theme=light] .rbt b{color:#5b3fd0}html[da
 .m .snd{display:flex;align-items:center;gap:8px;margin-bottom:2px}
 .m .snd .n{color:var(--marta);font-weight:600;font-size:14.5px}
 .m .only{font-size:11.5px;color:var(--sub);margin-left:auto;white-space:nowrap}
+.frow.wmbgo{border-bottom:.5px solid var(--sep);margin-bottom:6px}
+.wmbav{border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#6aa8ff,#7c5cf0)}
+.wmbin{justify-content:center;padding-top:10px}.wmbh{flex:1;text-align:center;font-size:13.5px;line-height:18px;color:var(--sub);padding:8px 14px;border-radius:16px;background:rgba(44,44,48,.6)}
+.wmbr{display:flex;flex-direction:column;gap:4px;align-self:flex-start;max-width:min(340px,78%);width:100%}.wmbr .b{max-width:none;align-self:stretch}.wmbr .kb{margin-top:1px}
+.wmrun{display:flex;align-items:center;gap:8px}.wmore{background:rgba(0,0,0,.55);color:#fff;font-size:22px;font-weight:600;aspect-ratio:1;border-radius:inherit}
+html[data-theme=light] .wmbh{background:rgba(255,255,255,.8)}
 .kb{display:grid;gap:3px;grid-template-columns:repeat(var(--c,2),minmax(0,1fr))}
 .kbb{background:rgba(54,54,64,.9);border-radius:10px;min-height:38px;padding:0 8px;font-size:14.5px;font-weight:500;transition:transform .12s,background .2s}
 .kbb:hover{background:rgba(80,80,92,.7)}.kbb:active{transform:scale(.97)}
@@ -630,7 +636,7 @@ const GR={red:['#ff885e','#ff516a'],orange:['#ffcd6a','#ffa85c'],violet:['#82b1f
 const av=(c,s=54)=>c.marta?logo(s):`<div class="av" style="width:${s}px;height:${s}px;font-size:${s*.38}px;background:${c.photo?`url('${c.photo}') center/cover`:`linear-gradient(180deg,${GR[c.c][0]},${GR[c.c][1]})`}">${c.photo?'':esc(c.ini)}${c.watch&&s>40?`<span class="on wt" data-w="${c.id}" title="Слежка включена" aria-label="Слежка включена"></span>`:c.online&&s>40?'<span class="on"></span>':''}</div>`;
 ;
 // Марта в списке чатов и в шапке её чата: логотип на 30% меньше, место под аватар то же
-const avM=(c,s)=>c.marta?`<span class="mlw" style="width:${s}px;height:${s}px;display:flex;align-items:center;justify-content:center;flex:none">${logo(Math.round(s*.7))}</span>`:av(c,s);
+const avM=(c,s)=>c.wmb?`<span class="wmbav" style="width:${s}px;height:${s}px"><svg width="${Math.round(s*.56)}" height="${Math.round(s*.56)}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c3 3.6 5.5 6.9 5.5 10a5.5 5.5 0 0 1-11 0c0-3.1 2.5-6.4 5.5-10z"/><path d="M4 4l16 16"/></svg></span>`:c.marta?`<span class="mlw" style="width:${s}px;height:${s}px;display:flex;align-items:center;justify-content:center;flex:none">${logo(Math.round(s*.7))}</span>`:av(c,s);
 function logo(s){return`<span class="mlogo" style="width:${s}px;height:${s}px" aria-hidden="true"></span>`}
 const PAL=[['#efe6da','#e3d6c4','#c9a27c','#e9e4dc','#7a9a6a'],['#e9ecef','#d9dee3','#b98d68','#8b96a6','#d79a5c'],['#f3ece4','#e8dccd','#a77c58','#c8b49a','#5c7d64'],['#e4e7e1','#d2d8cf','#d1b08c','#f1ede6','#c06b4e'],['#ece5ef','#ddd2e3','#b48a66','#6f7c8f','#e0b45a'],['#f1eadf','#e2d5c0','#8e6a4c','#d9cfc2','#4f6f8f']];
 function room(seed){const[w,w2,f,so,ac]=PAL[seed%6],L=seed%2,x=110+seed%3*20;return`<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" width="100%" height="100%"><rect width="320" height="200" fill="${w}"/><rect width="70" height="200" fill="${w2}"/><rect x="${x}" y="22" width="96" height="104" rx="3" fill="#fff"/><rect x="${x+4}" y="26" width="88" height="96" fill="#e3eff7"/><rect x="${x+47}" y="26" width="2.5" height="96" fill="#fff"/><rect x="${x+4}" y="72" width="88" height="2.5" fill="#fff"/><rect y="150" width="320" height="50" fill="${f}"/><g opacity=".18" stroke="#000">${[0,1,2,3,4,5,6,7].map(i=>`<line x1="${i*44}" y1="150" x2="${i*44-30}" y2="200"/>`).join('')}</g><rect x="${L?30:170}" y="112" width="120" height="44" rx="10" fill="${so}"/><rect x="${L?30:170}" y="100" width="120" height="22" rx="9" fill="${so}" opacity=".85"/><rect x="${L?40:180}" y="106" width="26" height="20" rx="5" fill="${ac}" opacity=".85"/><rect x="${L?222:92}" y="132" width="36" height="26" rx="3" fill="#fff"/><rect x="${L?280:20}" y="118" width="18" height="34" rx="3" fill="#d8cbb8"/><g fill="${ac}"><ellipse cx="${L?289:29}" cy="104" rx="14" ry="18"/><ellipse cx="${L?280:38}" cy="96" rx="8" ry="14"/></g><line x1="160" y1="0" x2="160" y2="12" stroke="#555" stroke-width="1.5"/><ellipse cx="160" cy="16" rx="14" ry="6" fill="#f4efe6"/></svg>`}
@@ -764,7 +770,7 @@ function renderList(){tabBadge();
   const right=c.busy?lring(c):bd?`<span class="bdg">${bd}</span>`:c.marta?`<span style="margin-top:5px">${ICON.pin}</span>`:'';
   const pv=c.typing?'<u>печатает…</u>':c.pv||'';
   const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.one}</span>`:'';
-  const sw=c.marta||c.real?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
+  const sw=c.marta||c.real||c.wmb?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
   return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${avM(c,49)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
  if(CALM.matches)return;let k=0;
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}
@@ -778,16 +784,16 @@ $('#q').addEventListener('input',e=>{filter=e.target.value.trim().toLowerCase();
 function first(c){return c.name.split(' ')[0]}
 function gen(n){const m={Анна:'Анны',Максим:'Максима',Илья:'Ильи',Камила:'Камилы',София:'Софии',Элина:'Элины',Денис:'Дениса',Карина:'Карины'};return m[n]||(/а$/.test(n)?n.slice(0,-1)+'ы':/[бвгдзклмнпрстфхцчшщ]$/.test(n)?n+'а':n)}
 function dat(n){const m={Анна:'Анне',Максим:'Максиму',Илья:'Илье',Камила:'Камиле',София:'Софии',Элина:'Элине',Денис:'Денису',Карина:'Карине'};return m[n]||(/а$/.test(n)?n.slice(0,-1)+'е':/[бвгдзклмнпрстфхцчшщ]$/.test(n)?n+'у':n)}
-function status(c){if(c.typing)return'<span class="s typing">печатает…</span>';if(c.marta)return`<span class="s">ИИ-агент</span>`;return`<span class="s">${esc(c.status||(c.online?'в сети, Telegram':'был(а) недавно, Telegram'))}</span>`}
+function status(c){if(c.wmb)return'<span class="s">бот Марты, убирает водяные знаки</span>';if(c.typing)return'<span class="s typing">печатает…</span>';if(c.marta)return`<span class="s">ИИ-агент</span>`;return`<span class="s">${esc(c.status||(c.online?'в сети, Telegram':'был(а) недавно, Telegram'))}</span>`}
 function openChat(id){
  const c=C[id];openId=id;try{sessionStorage.setItem('marta-chat',id)}catch(e){}if(c.real&&c.unread)api('/api/chats/'+c.tid+'/read',{body:{}}).catch(()=>{});c.unread=0;c.mUnread=0;mode=!!c.marta;
  $('#app').classList.add('chat');$('#hint')&&$('#hint').remove();
  const sugg=c.marta?`<div class="sugg">${['Сводка','По кому давно не было подборок?','Сколько клиентов в работе?'].map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>`:'';
- $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${avM(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.marta?(REAL?'<button class="hm glass" id="mcfg" aria-label="Настройки Марты" title="Настройки"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>':'<span class="sp"></span>'):`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
+ $('#pane').innerHTML=`<div class="chead"><button class="back glass" id="back" aria-label="Назад к чатам"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><button class="cap glass" id="cap" aria-label="Профиль клиента"><span class="avt">${avM(c,34)}</span><div class="ti"><div class="n">${esc(c.name)}</div><div id="st">${status(c)}</div></div></button>${c.wmb?'<span class="sp"></span>':c.marta?(REAL?'<button class="hm glass" id="mcfg" aria-label="Настройки Марты" title="Настройки"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>':'<span class="sp"></span>'):`${selBtn(c)}<button class="hm ${c.nudged?'':'nudge'}" id="hm" aria-label="Позвать Марту" title="Позвать Марту">${logo(25)}${c.watch?'<span class="wd"></span>':''}</button>`}</div>
  <div class="msgs" id="msgs"><div class="wrap" id="wrap">${c.msgs.length?'':'<div class="empty">Здесь пока нет сообщений</div>'}</div></div><button class="dnb glass" id="dnb" type="button" aria-label="К последним сообщениям"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><b></b></button>${sugg}
  <div class="mode ${mode&&!c.marta?'show':''}" id="mode">${logo(18)} Комментарий для Марты — клиент его не увидит<button class="xx" id="mx" aria-label="Выйти из режима комментария">×</button></div>
  <div id="qbar"></div>
- <div class="inbar">${c.marta?'':`<button class="clip" id="clip" aria-label="Прикрепить фото" title="Прикрепить фото"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg></button><input type="file" id="clipF" accept="image/*" multiple hidden>`}<div class="field ${mode?'onm':''}" id="fld"><textarea id="inp" rows="1" autocomplete="off" enterkeyhint="${FINE.matches?'send':'enter'}" placeholder="${ph(c)}"></textarea></div><span id="sendWrap"></span></div>`;
+ ${c.wmb?'<div class="inbar wmbin"><div class="wmbh">Перешлите сюда квартиру из Базы или из чата клиента, или фото, которое прислал клиент</div></div>':''}<div class="inbar"${c.wmb?' style="display:none"':''}>${c.marta?'':`<button class="clip" id="clip" aria-label="Прикрепить фото" title="Прикрепить фото"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></svg></button><input type="file" id="clipF" accept="image/*" multiple hidden>`}<div class="field ${mode?'onm':''}" id="fld"><textarea id="inp" rows="1" autocomplete="off" enterkeyhint="${FINE.matches?'send':'enter'}" placeholder="${ph(c)}"></textarea></div><span id="sendWrap"></span></div>`;
  const w=$('#wrap');w.innerHTML+=c.msgs.map(m=>mHTML(c,m)).join('');setTimeout(vwfScan,60);
  if(c.typing)w.insertAdjacentHTML('beforeend','<div class="typingb" id="tb"><i></i><i></i><i></i></div>');
  const ms=$('#msgs');ms.scrollTop=ms.scrollHeight;c.dnN=0;
@@ -805,7 +811,14 @@ const rqOf=(c,m)=>!c||!m?null:m.rs!=null?c.msgs.find(y=>y.sid===m.rs)||{gone:1}:
 const rqTxt=t=>t.gone?'Сообщение удалено':t.img?'📷 '+(t.text||'Фото'):t.med?(KT[t.med]||'Файл')+(t.text?' '+t.text:''):t.t==='photo'?'📷 Квартира':(t.text||'Сообщение');
 const rqWho=(c,t)=>t.gone?'Ответ':t.t==='in'?c.name:'Вы';
 function rqH(c,m){const t=rqOf(c,m);return t?`<button type="button" class="rq" data-rq="${t.id||''}"><b>${esc(rqWho(c,t))}</b><span>${esc(short1(rqTxt(t),90))}</span></button>`:''}
+function wmrHTML(m){const id=`data-m="${m.id}"`,it=m.it,T=`<span class="t">${m.time}</span>`;
+ if(it.st==='run')return`<div class="b in wmrun" ${id}><span class="upsp" aria-hidden="true"></span> Убираю водяные знаки…${T}</div>`;
+ const ph=it.photos,n=ph.length,cap=[it.st==='err'?'Не получилось: '+it.why:n?(it.k==='flat'?'Готово, '+n+' '+plural(n,'фото','фото','фото')+' без знаков':'Готово'):'',it.st!=='err'&&it.why?it.why:''].filter(Boolean).join('. ');
+ const alb=n?`<div class="alb ${n===1?'n1':n===2?'n2':'nm'}">${ph.slice(0,n>10?9:10).map((u,i)=>`<img loading="lazy" decoding="async" alt="Фото ${i+1}" src="${esc(u)}" data-wg="${it.id}:${i}">`).join('')}${n>10?`<button class="wmore" type="button" data-wg="${it.id}:9">+${n-9}</button>`:''}</div>`:'';
+ const kb=n?`<div class="kb" style="--c:1"><button class="kbb pr" data-wa="save" data-wi="${it.id}">Сохранить все фото</button><button class="kbb" data-wa="fwd" data-wi="${it.id}">Переслать клиенту</button></div>`:'';
+ return`<div class="wmbr" ${id}><div class="b in ${n?'palb hascap':''}">${alb}${cap?`<div class="cap">${esc(cap)}</div>`:''}${T}</div>${kb}</div>`}
 function mHTML(c,m){
+ if(m.t==='wmr')return wmrHTML(m);
  // одна галочка всегда: Telegram не сообщает боту, прочитал ли клиент — не создаём ложного впечатления
  const T=(st)=>`<span class="t">${m.e?'<i class="ed">изменено</i> ':''}${m.time}${st?` <span>${ICON.one}</span>`:''}</span>`;
  const id=`data-m="${m.id}"`;
@@ -866,7 +879,8 @@ function fwdOpen(c,m){const g=fwdGroup(c,m);if(!g)return;if(g.some(x=>x.sid==nul
  const nph=g.filter(x=>x.img).length;
  const rows=()=>list.filter(id=>!q||C[id].name.toLowerCase().includes(q)).map(id=>`<button class="frow ${pick.has(id)?'fon':''}" type="button" data-fto="${id}">${av(C[id],40)}<span class="fnm">${esc(C[id].name)}</span><span class="fck">${pick.has(id)?'✓':''}</span></button>`).join('')||'<div class="empty" style="padding:20px 0">Нет других чатов</div>';
  const foot=()=>`<button class="bigbtn" id="fwGo" style="background:#7c5cf0" ${pick.size?'':'disabled'}>${pick.size?'Отправить '+pick.size+' '+plural(pick.size,'клиенту','клиентам','клиентам'):'Выберите, кому отправить'}</button>`;
- panel('Переслать квартиру<small class="pst">'+(nph?nph+' '+plural(nph,'фото','фото','фото')+' и описание':'описание')+'</small>',`<div class="bd"><input class="fsearch" id="fwq" placeholder="Поиск клиента" autocomplete="off" aria-label="Поиск клиента"><div id="fwl">${rows()}</div></div><div class="fwft" id="fwf">${foot()}</div>`,async(e,root)=>{
+ panel('Переслать квартиру<small class="pst">'+(nph?nph+' '+plural(nph,'фото','фото','фото')+' и описание':'описание')+'</small>',`<div class="bd">${wmbRow()}<input class="fsearch" id="fwq" placeholder="Поиск клиента" autocomplete="off" aria-label="Поиск клиента"><div id="fwl">${rows()}</div></div><div class="fwft" id="fwf">${foot()}</div>`,async(e,root)=>{
+  if(e.target.closest('[data-wmbgo]')){closeLayer();unsel();const tm=g[g.length-1];tm.lid!=null?wmbSend({flat:tm.lid},'Квартира'):wmbSend({chat:c.tid,ids:g.filter(x=>x.img).map(x=>x.sid)},'Фото');return}
   const t=e.target.closest('[data-fto]');if(t){const id=t.dataset.fto;pick.has(id)?pick.delete(id):pick.add(id);$('#fwl').innerHTML=rows();$('#fwf').innerHTML=foot();return}
   if(e.target.closest('#fwGo')&&pick.size){const b=$('#fwGo');b.disabled=true;b.textContent='Отправляю…';
    try{const j=await api('/api/chats/'+c.tid+'/forward',{body:{ids:g.map(x=>x.sid),to:[...pick].map(id=>C[id].tid)}});closeLayer();unsel();
@@ -875,6 +889,43 @@ function fwdOpen(c,m){const g=fwdGroup(c,m);if(!g)return;if(g.some(x=>x.sid==nul
  const P=$('#layer .panel');P.classList.add('tall');const d=$('#layer .dim'),x=P.querySelector('.x'),off=()=>setTimeout(()=>{if(!$('#layer .panel'))unsel()},50);d.addEventListener('click',off);x.addEventListener('click',off);
  $('#fwq').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();$('#fwl').innerHTML=rows()})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fwd]');if(!b)return;const c=C[openId];if(!c)return;const m=c.msgs.find(x=>String(x.id)===b.dataset.fwd);if(m)fwdOpen(c,m)});
+/* ============ бот «Антизнак» ============ */
+const wmbRow=()=>C.wmb&&openId!=='wmb'?`<button class="frow wmbgo" type="button" data-wmbgo>${avM(C.wmb,40)}<span class="fnm">Антизнак<small style="display:block;color:var(--sub);font-size:12px">убрать водяные знаки, фото придут вам</small></span></button>`:'';
+const WMB={items:[],sig:'',t:0,blobs:{}};
+async function wmbLoad(){clearTimeout(WMB.t);if(!REAL||!SES||!C.wmb)return;let j;try{j=await api('/api/wmb')}catch(e){WMB.t=setTimeout(wmbLoad,5000);return}
+ const sig=JSON.stringify(j.items.map(x=>[x.id,x.st,x.photos.length,x.why]));if(sig!==WMB.sig){WMB.sig=sig;WMB.items=j.items;wmbBuild()}
+ if(j.items.some(x=>x.st==='run'))WMB.t=setTimeout(wmbLoad,2000)}
+function wmbBuild(){const c=C.wmb;if(!c)return;const ms=[];let day='';
+ for(const it of WMB.items){const d=DAYF(it.at);if(d!==day){day=d;ms.push(msg({t:'date',text:d}))}
+  ms.push({...msg({t:'out',text:(it.k==='flat'?'Квартира: ':'')+it.title,st:2,time:HM(it.at)}),id:'wo'+it.id});
+  ms.push({...msg({t:'wmr',time:HM(it.done||it.at)}),id:'wr'+it.id,it})}
+ if(!ms.length)ms.push({...msg({t:'wmr',time:HM(+localStorage.getItem('marta-wmb-at')||Date.now())}),id:'whi',it:{id:0,st:'ok',photos:[],why:'Привет! Я убираю водяные знаки Авито, ЦИАН, Яндекса и Юлы с фото квартир. Перешлите мне квартиру из Базы (кнопка «Переслать») или из чата клиента, или фото, которое прислал клиент (зажмите его → «Убрать водяной знак»). Фото потом можно сохранить в галерею или переслать клиенту'}});
+ c.msgs=ms;const last=WMB.items[WMB.items.length-1];
+ // новый чат встаёт в списке по времени первого появления, как новый контакт в Telegram, дальше — по последнему запросу
+ let born=+localStorage.getItem('marta-wmb-at')||0;if(!born){born=Date.now();try{localStorage.setItem('marta-wmb-at',born)}catch(e){}}
+ if(!last){c.last=born;c.time=DAYF(born)==='Сегодня'?HM(born):DAYF(born)}
+ if(last){c.last=Math.floor((last.done||last.at)/1000)*1000;c.time=DAYF(c.last)==='Сегодня'?HM(c.last):DAYF(c.last);c.pv=last.st==='run'?'Убираю водяные знаки…':last.st==='err'?'Не получилось: '+esc(last.why):'<i>Готово:</i> '+esc(last.title)}
+ const rest=order.filter(id=>id!=='marta').sort((a,b)=>(C[b].last||0)-(C[a].last||0));order.length=0;order.push('marta',...rest);
+ if(openId==='wmb'){const w=$('#wrap'),ms0=$('#msgs'),nb=nearBottom();w.innerHTML=c.msgs.map(m=>mHTML(c,m)).join('');if(nb)ms0.scrollTop=ms0.scrollHeight}
+ renderList();for(const it of WMB.items.slice(-3))if(it.st==='ok'&&it.photos.length)wmbBlobs(it)}
+// фото заранее в память: «Сохранить» на iPhone должен открыть меню сразу по нажатию, без ожидания сети
+function wmbBlobs(it){if(WMB.blobs[it.id])return WMB.blobs[it.id];return WMB.blobs[it.id]=Promise.all(it.photos.map((u,i)=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new File([b],`marta-${it.id}-${i+1}.jpg`,{type:'image/jpeg'})))).catch(e=>{delete WMB.blobs[it.id];throw e})}
+async function wmbSend(body,what){try{await api('/api/wmb',{body});toast(what+' — в Антизнаке, убираю водяные знаки');WMB.sig='';wmbLoad()}catch(er){toast(mErrText(er))}}
+async function wmbSave(it,btn){btn.disabled=true;const t=btn.textContent;btn.textContent='Готовлю фото…';
+ try{const fs=await wmbBlobs(it);
+  if(navigator.canShare&&navigator.canShare({files:fs})){try{await navigator.share({files:fs})}catch(e){if(e&&e.name!=='AbortError')throw e}}
+  else for(const f of fs){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);await sleep(250)}}
+ catch(e){toast('Не получилось сохранить фото')}finally{btn.disabled=false;btn.textContent=t}}
+function wmbFwd(it){
+ if(it.k==='flat'){baseCardLoad(it.fid).then(()=>baseFwd(it.fid)).catch(er=>toast(mErrText(er)));return}
+ const list=order.filter(id=>C[id]&&C[id].real);let q='';
+ const rows=()=>list.filter(id=>!q||C[id].name.toLowerCase().includes(q)).map(id=>`<button class="frow" type="button" data-wto="${id}">${av(C[id],40)}<span class="fnm">${esc(C[id].name)}</span></button>`).join('')||'<div class="empty" style="padding:20px 0">Нет чатов с клиентами</div>';
+ panel('Переслать клиенту<small class="pst">'+it.photos.length+' фото без знаков</small>',`<div class="bd"><input class="fsearch" id="wfq" placeholder="Поиск клиента" autocomplete="off" aria-label="Поиск клиента"><div id="wfl">${rows()}</div></div>`,async e=>{
+  const t=e.target.closest('[data-wto]');if(!t)return;const c=C[t.dataset.wto];closeLayer();
+  try{const fs=await wmbBlobs(it);await sendAtt(c,fs.map(f=>({f,url:URL.createObjectURL(f)})),'');toast('Фото отправлены: '+c.name)}catch(er){toast(mErrText(er)||'Не получилось отправить')}});
+ $('#layer .panel').classList.add('tall');$('#wfq').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();$('#wfl').innerHTML=rows()})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wa]');if(b){const it=WMB.items.find(x=>x.id===+b.dataset.wi);if(!it)return;b.dataset.wa==='save'?wmbSave(it,b):wmbFwd(it);return}
+ const g=e.target.closest('[data-wg]');if(g&&g.closest('#wrap')){const[i,k]=g.dataset.wg.split(':').map(Number),it=WMB.items.find(x=>x.id===i);if(it)gOpen(it.photos,k,g)}});
 /* ============ голосовые и видео ============ */
 const fmtD=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 ICON.play='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>';
@@ -999,6 +1050,7 @@ function setReply(c,m){c.reply=m||null;const old=$('#rbar');if(!m){old&&old.remo
 function jumpTo(id){const el=document.querySelector(`.msgs [data-m="${id}"]`);if(!el){toast('Сообщение не найдено');return}
  const b=el.matches('[hidden]')?null:el;(b||el).scrollIntoView({block:'center',behavior:CALM.matches?'auto':'smooth'});const x=b&&(b.matches('.b,.vnw')?b:b.querySelector('.b,.vnw'));if(x){x.classList.remove('hl');void x.offsetWidth;x.classList.add('hl')}}
 function bindInput(c){
+ if(c.wmb){$('#back').addEventListener('click',()=>{$('#app').classList.remove('chat');openId=null;sessionStorage.removeItem('marta-chat');renderList();if(innerWidth>=760)$('#pane').innerHTML=''});return}
  const inp=$('#inp'),sw=$('#sendWrap');
  if(!c.marta)$('#cap').onclick=()=>clientProfile(c);
  // вложения сначала копятся в превью над полем ввода, уходят по кнопке «Отправить» вместе с подписью
@@ -1167,7 +1219,7 @@ function rejectSheet(c,lid,m,after){const incog=!!(m&&m.incog),l=byId(lid);   //
 // статус квартиры для клиента: sent / q (в очереди) / rej / null (решения нет)
 function stOf(c,lid,m){if(c.msgs.some(y=>y.t==='photo'&&y.lid===lid))return'sent';if((c.queue||[]).includes(lid))return'q';if(c.dec&&c.dec[lid]&&c.dec[lid].s==='rej')return'rej';if(m&&m.rej&&m.rej[lid]!=null)return'rej';return null}
 const newOf=c=>(c.sel||[]).filter(x=>!stOf(c,x.id));
-const mCount=c=>c.marta?(c.mUnread||0):c.real?(c.lastMatch?c.lastMatch.items.filter(x=>!rSt(c,x.id)).length:(c.pk&&c.pk.n)||0):newOf(c).length;
+const mCount=c=>c.wmb?0:c.marta?(c.mUnread||0):c.real?(c.lastMatch?c.lastMatch.items.filter(x=>!rSt(c,x.id)).length:(c.pk&&c.pk.n)||0):newOf(c).length;
 function addToSel(c,items){c.sel=c.sel||[];let n=0;for(const x of items){if(stOf(c,x.id))continue;const k=c.sel.findIndex(y=>y.id===x.id);if(k>=0)c.sel[k]=x;else{c.sel.push(x);n++}}hmBadge();return n}
 const SELB='<button class="hm hs" id="hsel" aria-label="Подборка" title="Подборка"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 10.5L12 3.5l8.5 7"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5.5h4v5.5"/></svg></button>';
 const undCnt=c=>c.lastMatch?c.lastMatch.items.filter(x=>!rSt(c,x.id)).length:0;
@@ -1602,7 +1654,8 @@ function baseFwd(id,host){const j=BCARD[id];if(!j)return;const done=new Set(j.se
  const rows=()=>list.filter(k=>!q||C[k].name.toLowerCase().includes(q)).map(k=>{const t=String(C[k].tid),was=done.has(t)?'уже отправлена':qd.has(t)?'в очереди':'';return`<button class="frow ${pick.has(k)?'fon':''}" type="button" data-fto="${k}" ${was?'disabled style="opacity:.45"':''}>${av(C[k],40)}<span class="fnm">${esc(C[k].name)}${was?`<small style="display:block;color:var(--sub);font-size:12px">${was}</small>`:''}</span><span class="fck">${pick.has(k)?'✓':''}</span></button>`}).join('')||'<div class="empty" style="padding:20px 0">Нет чатов с клиентами</div>';
  const foot=()=>`<button class="bigbtn" id="fwGo" style="background:#7c5cf0" ${pick.size?'':'disabled'}>${pick.size?'Отправить '+pick.size+' '+plural(pick.size,'клиенту','клиентам','клиентам'):'Выберите, кому отправить'}</button>`;
  const back=$('#layer').innerHTML&&$('#layer .panel')&&host&&host.classList.contains('panel');
- panel('Переслать квартиру<small class="pst">'+esc((j.flat.rooms||'Квартира')+', '+rub(j.flat.price))+'</small>',`<div class="bd"><input class="fsearch" id="fwq" placeholder="Поиск клиента" autocomplete="off" aria-label="Поиск клиента"><div id="fwl">${rows()}</div></div><div class="fwft" id="fwf">${foot()}</div>`,async(e)=>{
+ panel('Переслать квартиру<small class="pst">'+esc((j.flat.rooms||'Квартира')+', '+rub(j.flat.price))+'</small>',`<div class="bd">${wmbRow()}<input class="fsearch" id="fwq" placeholder="Поиск клиента" autocomplete="off" aria-label="Поиск клиента"><div id="fwl">${rows()}</div></div><div class="fwft" id="fwf">${foot()}</div>`,async(e)=>{
+  if(e.target.closest('[data-wmbgo]')){closeLayer();wmbSend({flat:id},'Квартира');return}
   const t=e.target.closest('[data-fto]');if(t&&!t.disabled){const k=t.dataset.fto;pick.has(k)?pick.delete(k):pick.add(k);$('#fwl').innerHTML=rows();$('#fwf').innerHTML=foot();return}
   if(e.target.closest('#fwGo')&&pick.size){const b=$('#fwGo');b.disabled=true;b.textContent='Отправляю…';
    try{const r=await api('/api/base/'+id+'/send',{body:{to:[...pick].map(k=>C[k].tid)}});closeLayer();
@@ -1851,12 +1904,12 @@ function enterReal(){if(REAL)return;REAL=true;RV=null;setTimeout(tokLoad,300);
  for(const id of order.slice())if(!C[id].marta){delete C[id]}order.length=0;order.push('marta');
  for(const id in C)if(!C[id].marta)delete C[id];
  $('#demoBtn')&&($('#demoBtn').hidden=true);openId=null;if(innerWidth>=760)$('#pane').innerHTML='';$('#app').classList.remove('chat');
- martaHello(!!(SES&&SES.user.telegram&&SES.user.telegram.connected));renderList();syncChats()}
+ martaHello(!!(SES&&SES.user.telegram&&SES.user.telegram.connected));addChat({id:'wmb',wmb:true,name:'Антизнак',pv:'Перешлите квартиру — уберу водяные знаки',time:'',last:0,msgs:[]});WMB.sig='';renderList();syncChats();wmbLoad()}
 // в заголовке списка, как в Telegram: «Обновление…» при загрузке и после возврата во вкладку, «Соединение…» — если сервер не отвечает
 let NET='',SYNCF=true;function netSt(t){if(NET===t)return;NET=t;const el=$('#lttl');if(!el)return;el.classList.remove('upd');void el.offsetWidth;el.classList.toggle('upd',!!t);el.innerHTML=t?`<span class="upsp" aria-hidden="true"></span>${t}`:'Чаты'}
 addEventListener('offline',()=>{if(REAL)netSt('Ожидание сети…')});addEventListener('online',()=>{if(REAL){SYNCF=true;syncChats()}});
 async function syncChats(){clearTimeout(rT);if(!REAL||!SES)return;let ut=0;if(SYNCF){if(RV==null)netSt(navigator.onLine===false?'Ожидание сети…':'Обновление…');else ut=setTimeout(()=>netSt('Обновление…'),450)}
- try{const j=await api('/api/chats'+(RV!=null?'?v='+RV:''));clearTimeout(ut);SYNCF=false;netSt('');if(!j.same){const first=RV==null;RV=j.v;if(first||j.connected!==REAL.conn){REAL={conn:j.connected};martaHello(j.connected)}applyChats(j.chats);if(first)reopen()}}catch(e){clearTimeout(ut);SYNCF=true;netSt(navigator.onLine===false?'Ожидание сети…':'Соединение…')}
+ try{const j=await api('/api/chats'+(RV!=null?'?v='+RV:''));clearTimeout(ut);SYNCF=false;netSt('');if(!j.same){const first=RV==null;RV=j.v;if(!first)wmbLoad();if(first||j.connected!==REAL.conn){REAL={conn:j.connected};martaHello(j.connected)}applyChats(j.chats);if(first)reopen()}}catch(e){clearTimeout(ut);SYNCF=true;netSt(navigator.onLine===false?'Ожидание сети…':'Соединение…')}
  rT=setTimeout(syncChats,document.hidden?8000:2500)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&REAL){SYNCF=true;syncChats()}});
 function applyChats(list){const GK=Object.keys(GR);
@@ -2143,6 +2196,7 @@ function msgGroup(c,m){if(!m.img||!m.g)return[m];const i0=c.msgs.indexOf(m),g=[]
 const kOf=m=>m.k||(m.img?'photo':m.med==='video'?'video':m.med?m.med:'text');
 const canEditMsg=(c,m)=>m.t==='out'&&(c.real?(m.sid!=null&&['text','photo','video'].includes(kOf(m))):!m.med&&!m.img);
 const ICM={edit:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+ wmb:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c3 3.6 5.5 6.9 5.5 10a5.5 5.5 0 0 1-11 0c0-3.1 2.5-6.4 5.5-10z"/><path d="M4 4l16 16"/></svg>',
  reply:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7L4 12l6 5"/><path d="M4 12h9a7 7 0 0 1 7 7"/></svg>',
  copy:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
  del:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>'};
@@ -2150,7 +2204,7 @@ const ICM={edit:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" str
 function msgMenu(c,m,el,pt){if(!c||!m||!(m.t==='in'||m.t==='out'))return;try{if(!pt)getSelection().removeAllRanges()}catch(e){}if(c.real&&m.sid==null)return;
  const grp=msgGroup(c,m),cap=grp.find(x=>x.text)||grp[0],txt=grp.map(x=>x.text).filter(Boolean).join('\n'),many=grp.length>1;
  const ed=canEditMsg(c,cap);
- const items=[m.t==='in'&&!c.marta&&['reply','Ответить',ICM.reply],ed&&['edit',m.img||m.med?'Изменить подпись':'Изменить',ICM.edit],txt&&['copy','Копировать текст',ICM.copy],['me','Удалить у себя',ICM.del],['all','Удалить у обоих',ICM.del,1]].filter(Boolean);
+ const items=[m.t==='in'&&!c.marta&&['reply','Ответить',ICM.reply],c.real&&C.wmb&&grp.some(x=>x.img)&&['wmb','Убрать водяной знак',ICM.wmb],ed&&['edit',m.img||m.med?'Изменить подпись':'Изменить',ICM.edit],txt&&['copy','Копировать текст',ICM.copy],['me','Удалить у себя',ICM.del],['all','Удалить у обоих',ICM.del,1]].filter(Boolean);
  const menu=`<div class="cmenu" role="menu" aria-label="${m.t==='out'?'Ваше сообщение':'Сообщение клиента'}">${items.map(i=>`<button type="button" role="menuitem" data-r="${i[0]}"${i[3]?' class="red"':''}>${i[2]}${i[1]}</button>`).join('')}</div>`;
  const L=$('#layer'),bub=el?(el.matches('.b,.vnw')?el:el.querySelector('.b,.vnw')):null;let M;
  if(pt||!bub){L.innerHTML=`<div class="dim clear"></div>${menu}`;M=L.querySelector('.cmenu');const w=M.offsetWidth,h=M.offsetHeight,x=pt?pt.x:(innerWidth-w)/2,y=pt?pt.y:(innerHeight-h)/2,fx=x+w>innerWidth-8,fy=y+h>innerHeight-8;
@@ -2164,6 +2218,7 @@ function msgMenu(c,m,el,pt){if(!c||!m||!(m.t==='in'||m.t==='out'))return;try{if(
  M.onkeydown=e=>{const bs=[...M.querySelectorAll('button')],i=bs.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus()}};
  M.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const r=b.dataset.r;closeLayer();
   if(r==='reply'){setReply(c,cap);return}
+  if(r==='wmb'){wmbSend({chat:c.tid,ids:grp.filter(x=>x.img&&x.sid!=null).map(x=>x.sid)},grp.length>1?'Фото':'Фото');return}
   if(r==='copy'){navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>toast('Текст скопирован'),()=>toast('Не удалось скопировать'));return}
   if(r==='edit'){setTimeout(()=>msgEdit(c,cap),CALM.matches?0:120);return}
   if(r==='me'){msgDel(c,grp,false);return}
@@ -2182,7 +2237,7 @@ async function msgDel(c,grp,all){
   for(const x of grp)await removeMsg(c.id,x);const l=[...c.msgs].reverse().find(x=>x.t!=='date');c.pv=l?pvOf(l):'';renderList();toast(all?'Удалено у обоих':'Удалено у вас')}
  catch(er){toast(er.message||'Не получилось удалить')}}
 (()=>{const pane=$('#pane');let tm=null,sx=0,sy=0,fired=0;
- const target=e=>{if(e.target.closest('button,a,audio,video,input,textarea,.vwf,[data-vp],.kbb'))return null;const el=e.target.closest('.msgs [data-m]');if(!el)return null;const c=C[openId];if(!c||c.marta)return null;const m=c.msgs.find(x=>String(x.id)===el.dataset.m);return m&&(m.t==='in'||m.t==='out')?[c,m,el]:null};
+ const target=e=>{if(e.target.closest('button,a,audio,video,input,textarea,.vwf,[data-vp],.kbb'))return null;const el=e.target.closest('.msgs [data-m]');if(!el)return null;const c=C[openId];if(!c||c.marta||c.wmb)return null;const m=c.msgs.find(x=>String(x.id)===el.dataset.m);return m&&(m.t==='in'||m.t==='out')?[c,m,el]:null};
  const stop=()=>{clearTimeout(tm);tm=null;document.querySelectorAll('.b.mpress').forEach(x=>x.classList.remove('mpress'))};
  pane.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;const t=target(e);if(!t)return;sx=e.clientX;sy=e.clientY;stop();
   tm=setTimeout(()=>{tm=null;fired=Date.now();navigator.vibrate&&navigator.vibrate(8);const b=t[2].classList.contains('b')?t[2]:t[2].querySelector('.b');b&&b.classList.add('mpress');setTimeout(()=>b&&b.classList.remove('mpress'),250);msgMenu(t[0],t[1],t[2])},480)});
