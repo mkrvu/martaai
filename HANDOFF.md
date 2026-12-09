@@ -21,6 +21,11 @@
 
 ## 2. Что сделано (свежее сверху)
 
+**09.12, качество фото и клавиатура (main 1ae17eb, c6a78ad):** клиенту уходит h-<имя> — копия до 2560 px q90 (hdFile, метка .none →
+оригинал; t- 1080 px только если оригинал > 9,5 МБ). wm.js: OUT_SIDE 2560, OUT_Q 93, OUT_V=2 — старые очищенные копии пересчитываются (r.ov), маски не теряются.
+Клавиатура: meta interactive-widget=resizes-visual; #app не меняет высоту, а плавно поджимается style.bottom (класс .kbmv, 0.3 с), #msgs держится у низа в rAF.
+Android — navigator.virtualKeyboard.overlaysContent + geometrychange; iOS — visualViewport + предсказание высоты из localStorage marta-kbh. На живом iPhone не проверено.
+
 **09.12, меню чата (main 5d3b0f5):** chatMenu → для настоящих чатов и Антизнака .cmenu.pkmenu (chatMenuItems/chatAct).
 db.prefs[uid] = { pins, mute, folders:[{id,name,chats}] } (id чатов как в приложении: 't<id>', 'wmb'), GET/POST /api/prefs.
 notify() не шлёт push для чатов из mute. POST /api/chats/:id/delete — удаляет chats/picks/queues/clients по чату.
