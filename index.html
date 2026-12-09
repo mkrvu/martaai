@@ -245,8 +245,8 @@ button.ib{color:inherit;display:flex;align-items:center;justify-content:center}
 .bsq.on2{color:#fff;background:#7648ff}
 .bsq .fbadge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:9px;background:#ff453a;color:#fff;font-size:11px;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .bact{display:flex;align-items:center;gap:10px;margin:10px 0 4px}.bact span{font-size:13px;color:var(--sub);min-width:0}
-.bfw{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:18px;background:#7c5cf0;color:#fff;font-weight:600;font-size:14px}
-.bfw b{background:#fff;color:#7c5cf0;border-radius:10px;min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-flex;align-items:center;justify-content:center;margin-right:-6px}
+.bfw{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;min-width:38px;padding:0;border-radius:19px;background:#7c5cf0;color:#fff;font-weight:600;font-size:14px}
+.bfw.bfn{padding:0 14px 0 12px}.bfw b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .bsnt{font-style:normal;display:inline-flex;align-items:center;gap:3px;margin-left:6px;color:#9d85ff;font-weight:600}
 .fsl{font-size:13px;color:var(--sub);margin:14px 2px 6px}
 .tgl{border-radius:12px;overflow:hidden;background:#2c2c2e}
@@ -516,7 +516,7 @@ html[data-theme=light] .rlock{background:#fff;color:#000}
 .malb .mtl{flex:1;position:relative;min-width:0;min-height:0;overflow:hidden;background:rgba(127,127,127,.18)}.malb .mbig{flex:0 0 var(--bw,50%)}
 .malb .mrs{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.malb .mrr{flex:1;display:flex;gap:2px;min-height:0}
 .malb img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in;transition:filter .15s}.malb img:active{filter:brightness(.85)}
-.malb .mmore{position:absolute;inset:0;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;pointer-events:none}
+.malb .noph{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:14px}.malb .mmore{position:absolute;inset:0;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;pointer-events:none}
 .pc .malb{margin-bottom:10px}.ptags.pin{position:static;padding:0 0 2px;right:auto;gap:6px}.ptags.pin span{background:#2c2c2e;-webkit-backdrop-filter:none;backdrop-filter:none;height:28px;padding:0 10px;font-size:14px;font-weight:700}
 .ptags.pin .ptm{height:30px;background:#34c759;box-shadow:none;font-size:16px;font-weight:800}
 html[data-theme=light] .ptags.pin span:not(.ptm){background:#e9e9ee;color:#000}html[data-theme=light] .ptags.pin span.lo{color:#c76a00}
@@ -1496,10 +1496,10 @@ function baseDraw(keep){if(!BASE)return;const l=baseList(),B=$('#bbody'),map=BST
   pickMap(B,l.map(x=>({id:x.id,score:null,flat:x})),null,{keep:BST.mv,onMove:v=>{BST.mv=v},cluster:1,card:async x=>{try{return await baseCardLoad(x.id)}catch(e){return`<div class="empty" style="padding:28px 0">${esc(mErrText(e))}</div>`}}});return}
  const sc=B.scrollTop;B.innerHTML=l.length?l.slice(0,BST.lim).map(bRow).join('')+(l.length>BST.lim?`<button class="pmore" type="button" data-bmore style="margin:10px 14px;width:auto">Загрузить ещё ${Math.min(30,l.length-BST.lim)} из ${l.length-BST.lim}</button>`:''):'<div class="empty" style="padding:40px 16px">Ничего не нашлось. Попробуйте убрать фильтры</div>';
  if(keep)B.scrollTop=sc}
-const FWI='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l7 7-7 7"/><path d="M21 12H9a6 6 0 0 0-6 6v1"/></svg>';
+const FWI='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M13 5.5V9C6.5 9.6 3.6 13.6 3 19c2.3-3.2 5.4-4.7 10-4.8v3.6c0 .5.6.8 1 .4l6.8-6.3c.3-.3.3-.7 0-1l-6.8-6.3c-.4-.3-1-.1-1 .4z"/></svg>';
 // карточка квартиры из Базы: характеристики сразу открыты, «Переслать» и кому уже отправлена
 function baseCard(id,j){const n=j.sent.length,q=(j.queued||[]).length;
- const bar=`<div class="bact"><button type="button" class="bfw" data-bfw="${id}">${FWI.replace(/13/g,'16')}Переслать${n?`<b>${n}</b>`:''}</button><span>${n?`Отправлена ${n} ${plural(n,'клиенту','клиентам','клиентам')}: ${esc(j.sent.map(x=>x.name).join(', '))}`:'Ещё никому не отправлена'}${q?` · в очереди: ${q}`:''}</span></div>`;
+ const bar=`<div class="bact"><button type="button" class="bfw${n?' bfn':''}" data-bfw="${id}" aria-label="Переслать${n?`, уже переслана ${n} ${plural(n,'клиенту','клиентам','клиентам')}`:''}" title="Переслать">${FWI.replace('width="13" height="13"','width="20" height="20"')}${n?`<b>${n}</b>`:''}</button></div>`;
  return realCard({id,score:null,flat:j.flat},null,null,false).replace(/<button class="exp"[\s\S]*?<\/button>/,'').replace('<div class="spec" hidden>',bar+'<div class="spec">')}
 // «Информация для риелторов» (закрытое поле Кейби: контакт риелтора, комиссия, пометки) — только риелтору.
 // Подгружается, когда карточка видна, отдельным запросом; в данные квартиры и в отправку клиенту не попадает
