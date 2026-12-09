@@ -521,6 +521,8 @@ html[data-theme=light] .rlock{background:#fff;color:#000}
 .ptags.pin .ptm{height:30px;background:#34c759;box-shadow:none;font-size:16px;font-weight:800}
 html[data-theme=light] .ptags.pin span:not(.ptm){background:#e9e9ee;color:#000}html[data-theme=light] .ptags.pin span.lo{color:#c76a00}
 .pc .malb+.ptags.pin{margin-bottom:6px}
+/* на телефоне долгое нажатие не выделяет текст страницы: копирование — кнопкой «Копировать текст» в меню сообщения */
+@media (pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,[contenteditable],[contenteditable] *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}}
 </style>
 </head>
 <body>
@@ -2018,7 +2020,7 @@ const ICM={edit:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" str
  copy:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
  del:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>'};
 // зажать сообщение: фон затемняется и размывается, сообщение приподнимается, под ним раскрывается меню. На компьютере — меню у курсора
-function msgMenu(c,m,el,pt){if(!c||!m||!(m.t==='in'||m.t==='out'))return;if(c.real&&m.sid==null)return;
+function msgMenu(c,m,el,pt){if(!c||!m||!(m.t==='in'||m.t==='out'))return;try{if(!pt)getSelection().removeAllRanges()}catch(e){}if(c.real&&m.sid==null)return;
  const grp=msgGroup(c,m),cap=grp.find(x=>x.text)||grp[0],txt=grp.map(x=>x.text).filter(Boolean).join('\n'),many=grp.length>1;
  const ed=canEditMsg(c,cap);
  const items=[ed&&['edit',m.img||m.med?'Изменить подпись':'Изменить',ICM.edit],txt&&['copy','Копировать текст',ICM.copy],['me','Удалить у себя',ICM.del],['all','Удалить у обоих',ICM.del,1]].filter(Boolean);
