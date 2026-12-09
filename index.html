@@ -1325,7 +1325,7 @@ function realDone(c,m,res,err){const lr=document.getElementById('lr'+c.id);if(lr
 async function realSearch(c,v,incog,quiet,o={}){
  // в подборке уже есть квартиры без решения — Марта спрашивает: заново или добавить
  if(!incog&&!quiet&&!o.asked&&c.lastMatch){const n=c.lastMatch.items.filter(x=>!rSt(c,x.id)).length;
-  if(n){push(c.id,msg({t:'marta',html:`В подборке клиента ${esc(first(c))} уже ${n} ${plural(n,'квартира','квартиры','квартир')} без ответа. Удалить их и сделать подборку заново или добавить новые квартиры к нынешним?`,kb:[{t:'Добавить к нынешним',a:'pAdd',pr:1},{t:'Сделать заново',a:'pNew'}],pq:v}),{top:false});return}}
+  if(n){push(c.id,msg({t:'marta',html:`В подборке клиента ${esc(first(c))} уже ${n} ${plural(n,'квартира','квартиры','квартир')} без ответа. Удалить их и сделать подборку заново или добавить новые квартиры к нынешним?`,kb:[{t:'Добавить к нынешним',a:'pAdd'},{t:'Сделать заново',a:'pNew',pr:1}],pq:v}),{top:false});return}}
  let N=0;try{N=(await api('/api/match/limits')).count}catch(e){}
  if(incog){c.busy=true;push(c.id,msg({t:'note',text:'Инкогнито: '+v,ts:Date.now()}),{top:false});const m=push(c.id,msg({t:'search',real:true,incog:true,title:'Разовый подбор',doneTitle:'Разовый подбор готов',shown:[],N}),{top:false});realAnim(c,m);
   const t0=Date.now(),tt=setInterval(()=>{m.goal=Math.max(m.goal,Math.min(.9,1-Math.exp(-(Date.now()-t0)/30000)))},500);

@@ -388,21 +388,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     } catch (e) { console.error('слежение:', e.message); } finally { watchBusy = false; }
   }
   setInterval(() => watchTick().catch(() => {}), 60e3).unref();
-  // Слежка выключается каждый день в 21:00 по Москве: Марта пишет об этом в чат, риелтор включает заново, если клиент ещё актуален
-  const OFF_TEXT = 'Выключаю автоподбор для этого чата (Ежедневно в 21:00). Если клиент еще актуален - включи Слежку вручную';
+  // Слежка: после включения (подбор или вручную) работает минимум 48 часов, дальше выключается, когда с клиентом
+  // 24 часа не было переписки (ни его, ни риелтора). Напишет клиент или риелтор — Марта включает её снова сама.
+  const WATCH_GRACE = +process.env.MARTA_WATCH_GRACE_MS || 48 * 3600e3, WATCH_IDLE = +process.env.MARTA_WATCH_IDLE_MS || 24 * 3600e3;
+  const OFF_TEXT = 'Выключила Слежку: с клиентом 24 часа не было переписки. Если он напишет, включу снова сама. Если клиент ещё актуален — можно включить вручную';
+  const watchOn = (cl) => { cl.watch = true; cl.won = Date.now(); cl.idleOff = false; };
+  const talkAt = (ch) => Math.max(ch.last || 0, ...(ch.msgs || []).slice(-50).map((x) => x.d || 0));
   function watchOff() {
-    const msk = new Date(Date.now() + 3 * 36e5);
-    const [oh, om] = String(process.env.MARTA_OFF_AT || '21:00').split(':').map(Number);
-    if (msk.getUTCHours() * 60 + msk.getUTCMinutes() < oh * 60 + (om || 0) || db.watchOffDay === day()) return;
-    db.watchOffDay = day(); let n = 0;
+    const now = Date.now();
     for (const [uid, all] of Object.entries(db.clients)) {
       let any = false;
-      for (const cl of Object.values(all)) if (cl.watch) { cl.watch = false; note(cl, 'off', OFF_TEXT); any = true; n++; }
-      if (any && bump) bump(uid);
+      for (const [cid, cl] of Object.entries(all)) {
+        const ch = (db.chats[uid] || {})[cid]; if (!ch) continue;
+        const talk = talkAt(ch);
+        if (cl.watch) {
+          if (!cl.won) cl.won = now;   // включённые до этого правила — отсчёт 48 часов с сейчас
+          if (now - cl.won >= WATCH_GRACE && talk && now - talk >= WATCH_IDLE) { cl.watch = false; cl.idleOff = talk; note(cl, 'off', OFF_TEXT); any = true; }
+        } else if (cl.idleOff && talk > cl.idleOff) { watchOn(cl); note(cl, 'w', 'С клиентом снова есть переписка — включила Слежку'); any = true; }
+      }
+      if (any) { bump && bump(uid); save(); }
     }
-    save(); if (n) console.log('Слежка выключена в 21:00 для чатов:', n);
   }
-  setInterval(watchOff, 60e3).unref(); setTimeout(watchOff, 5000).unref();
+  setInterval(() => { try { watchOff(); } catch (e) { console.error('слежка, выключение:', e.message); } }, 60e3).unref(); setTimeout(watchOff, 5000).unref();
   // ---------- уборка подборок ----------
   // настройки риелтора (в чате с Мартой): объявления собственников старше oldDays дней убираются из «Новое»
   const ucfg = (uid) => { db.ucfg = db.ucfg || {}; const c = db.ucfg[uid] = db.ucfg[uid] || {}; if (c.oldDays == null) c.oldDays = 5; return c; };
@@ -586,11 +593,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const cl = (db.clients[uid] || {})[cid], pk = (db.picks[uid] || {})[cid], ours = !!(cl && (cl.req || cl.watch)) || !!pk;
       if (!ch.stale && now - act > DAY_MS) {
         ch.stale = now;
-        if (ours) { const c2 = clientOf(uid, cid); if (c2.watch) { c2.watch = false; c2.staleOff = true; } note(c2, 'stale', STALE_TXT); }
+        if (ours) { const c2 = clientOf(uid, cid); note(c2, 'stale', STALE_TXT); }
         bump && bump(+uid || uid); save();
       } else if (ch.stale && now - act <= DAY_MS) {
         ch.stale = 0;
-        if (cl && cl.staleOff) { cl.staleOff = false; cl.watch = true; note(cl, 'w', 'В чате снова есть переписка — я снова вижу чат и включила Слежку'); }
+        if (cl && cl.staleOff) { cl.staleOff = false; if (!cl.watch) { watchOn(cl); note(cl, 'w', 'В чате снова есть переписка — я снова вижу чат и включила Слежку'); } }
         const q = (db.queues[uid] || {})[cid]; if (q) q.next = Math.min(q.next || 0, now + 5000);
         bump && bump(+uid || uid); save(); qTick();
       }
@@ -756,7 +763,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           if (RUN.has(key)) return send(res, 409, { error: 'Марта уже подбирает квартиры для этого клиента' }, req), true;
           const run = { at: Date.now(), text, n: crm.objects.length, p: 0 }; RUN.set(key, run);
           // подбор идёт на сервере: риелтор может выйти из чата и вернуться
-          const cl = clientOf(a.user.id, chat); cl.req = text; cl.watch = true; if (!b.quiet) note(cl, 'req', text);
+          const cl = clientOf(a.user.id, chat); cl.req = text; watchOn(cl); if (!b.quiet) note(cl, 'req', text);
           if (b.f) cl.f = normF(b.f);
           const pool = poolOf(normF(cl.f)); run.n = pool.length;
           if (!pool.length) { RUN.delete(key); return send(res, 400, { error: emptyPoolMsg(normF(cl.f)) }, req), true; }
@@ -911,7 +918,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           }
         }
         else if (cl.watch !== !!b.on) {
-          cl.watch = !!b.on;
+          if (b.on) watchOn(cl); else { cl.watch = false; cl.idleOff = false; }
           note(cl, 'w', cl.watch ? 'Включила Слежку. Буду добавлять в подборку подходящие новые квартиры' : 'Выключила Слежку. Новые квартиры больше не добавляю, требования клиента сохранила');
         }
         bump && bump(a.user.id); save();
