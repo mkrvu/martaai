@@ -64,7 +64,7 @@ module.exports = function podbor({ getSettings, getPool, getStations, onUsage, e
     const items = (res.items || []).map((i) => ({ id: i.id, score: i.score, parts: i.parts, whys: i.why || {} }));
     const evaluated = (((res.stages || {}).loc || {}).items || []).length;
     const ROLES = new Set(['anchor', 'metro', 'center', 'complex', 'district', 'exclude', 'other']);   // виды мест core.js
-    const places = (res.places || []).filter((p) => ROLES.has(p.role)).map((p) => ({ ...p, ok: p.role === 'other' || p.role === 'district' || p.role === 'exclude' || p.role === 'center' || p.role === 'metro' || !!p.ll, label: p.label || p.found || p.name }));
+    const places = (res.places || []).filter((p) => ROLES.has(p.role)).map((p) => ({ ...p, ok: p.role === 'other' || p.role === 'district' || p.role === 'exclude' || p.role === 'center' || p.role === 'metro' || !!p.ll, label: p.label || (p.area ? p.name : p.found) || p.name }));
     // исключения — в строку мест подборки («кроме ЖК …»)
     if (exc) for (const lb of exc.places) if (!places.some((p) => p.role === 'exclude' && (p.label === lb || (p.district && lb === p.district + ' район')))) places.push({ name: lb, label: lb, role: 'exclude', ok: true });
     return {

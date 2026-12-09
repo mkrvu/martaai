@@ -213,7 +213,7 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
     for (const t of [...new Set(raw.filter(Boolean))].slice(0, 4)) for (const v of [t, 'жилой комплекс ' + t, t + ' Казань']) for (const f of await photon(v, null, 10)) {
       if (!/казан/i.test(f.city) && dist(f.ll, KZN) > 25000) continue;
       const nm = flat1(f.name); if (!aliases.some((a) => nm.includes(a))) continue;
-      if (/bus_stop|platform/.test(f.val) || !(CAT_OSM.complex(f) || /жилой комплекс|(^|\s)жк(\s|$)/i.test(f.name))) continue;
+      if (/bus_stop|platform/.test(f.val) || f.key === 'highway' || !(CAT_OSM.complex(f) || /жилой комплекс|(^|\s)жк(\s|$)/i.test(f.name))) continue;
       if (f.ext) boxes.push(f.ext); else pts.push(f.ll);
       if (f.street && f.hn) houses.push({ core: streetCore(f.street), hn: f.hn });
       if (!named) named = [f.name, [f.street, f.hn].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -234,10 +234,22 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
     pts.push(...m.slice(0, 150));
     if (!boxes.length && !pts.length) return null;
     const ll = ref || [pts.reduce((a, q2) => a + q2[0], 0) / pts.length, pts.reduce((a, q2) => a + q2[1], 0) / pts.length];
-    return { boxes, pts, houses, ll, how: how.join(' · ') };
+    return { boxes, pts, houses, ll, how: how.join(' · '), onMap: !!named };
   }
   async function placesOf(text, stations, pool = []) {
     const r = await ai(PLACES_SYS, { запрос: text }, PLACES_SCHEMA, 30000);
+    // ИИ иногда принимает улицу без слова «улица» за ЖК или место («Зур урам»). Если такого ЖК/места на карте нет,
+    // а улица с таким названием в Казани есть — привязываем к улице целиком. ЖК, который клиент прямо назвал «ЖК …», не трогаем
+    const saidJk = (nm) => { const w = words(jkCore(nm || ''))[0]; return !!w && new RegExp('(жк|жилой комплекс|жилом комплексе|комплекс[а-я]*)[^а-яa-z0-9]{1,4}' + w, 'i').test(low(text)); };
+    const asStreet = async (item) => {
+      if (saidJk(item.name) || saidJk(item.query)) return false;
+      const ln = await streetLine(item.query || item.name);
+      if (!ln) return false;
+      delete item.area; delete item.aliases;
+      item.cat = 'street'; item.role = 'anchor'; item.line = ln.segs; item.street = ln.core; item.ll = ln.segs[Math.floor(ln.segs.length / 2)][1] || ln.segs[0][0];
+      item.found = (item.query || item.name) + ` (вся улица, ${ln.segs.length} уч.)`; item.label = item.query || item.name; item.how = 'карта';
+      return true;
+    };
     if (r.error) return { error: r.error, list: [] };
     const list = [];
     for (const p of (r.out.places || []).slice(0, 10)) {
@@ -259,6 +271,7 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
       if (p.role === 'complex' || (p.role === 'anchor' && cat === 'complex')) {
         item.aliases = jkAliases(item, p.aliases);
         const ar = await complexArea(item, item.aliases, [item.query, item.name, ...(p.aliases || [])].map((x) => jkCore(x || '')), pool);
+        if ((!ar || !ar.onMap) && await asStreet(item)) { list.push(item); continue; }
         if (ar) { item.area = { boxes: ar.boxes, pts: ar.pts, houses: ar.houses }; item.ll = ar.ll; item.found = ar.how; item.how = 'карта'; }
         list.push(item); continue;
       }
@@ -278,9 +291,12 @@ module.exports = function createMarta({ openaiKey, apiBase, model, geo, stations
         // ищем по-разному и выбираем лучшее: название совпадает, тип объекта тот же (ТЦ — торговый центр, ЖК — жилой квартал), рядом с адресом
         const seen = new Map();
         for (const t of [...new Set([core, item.query, item.name, core + ' Казань'])].filter((x) => x && x.length > 1)) for (const f of await photon(t, addrLL || approx)) seen.set(f.ll.join(',') + f.name, f);
-        const ranked = [...seen.values()].map((f) => ({ f, sc: rankPlace(f, core, cat, approx, addrLL) })).sort((a1, b1) => b1.sc - a1.sc);
+        const nameOff = (f) => { if (!core || !f.name) return false; const nm = coreName(f.name), cw = words(core), nw = words(f.name); return !(nm === core || (cw.length && cw.every((w) => nw.includes(w))) || nm.includes(core)); };
+        const ranked = [...seen.values()].filter((f) => !nameOff(f)).map((f) => ({ f, sc: rankPlace(f, core, cat, approx, addrLL) })).sort((a1, b1) => b1.sc - a1.sc);
         const best = ranked[0] && ranked[0].sc >= 3 ? ranked[0].f : null;
+        if (best && best.key === 'highway' && await asStreet(item)) { list.push(item); continue; }
         if (best) { item.ll = best.ll; item.found = [best.name, best.addr].filter(Boolean).join(', '); item.how = 'карта'; }
+        else if ((cat === 'other' || cat === 'work') && await asStreet(item)) { list.push(item); continue; }
         else if (addrLL) { item.ll = addrLL; item.found = 'по адресу: ' + (addrF.addr || item.address); item.how = 'карта'; }
         else if (approx) { item.ll = approx; item.how = 'примерно'; }
         // непонятное название («Atlantis») не нашлось как место — пробуем как ЖК
