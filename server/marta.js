@@ -811,6 +811,30 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         return send(res, 200, { client: cl, removed }, req), true;
       }
       const ps = p.match(/^\/api\/chats\/(-?\d+)\/pick\/seen$/);
+      // избранное подборки: риелтор откладывает квартиры (клиенту не уходят), потом отправляет все разом или по одной
+      const pf = p.match(/^\/api\/chats\/(-?\d+)\/pick\/(fav|favsend)$/);
+      if (pf && req.method === 'POST') {
+        const b = await body(req), pk = (db.picks[a.user.id] || {})[pf[1]];
+        if (!pk || !pk.res || !pk.res.ok) return send(res, 404, { error: 'Подборки нет' }, req), true;
+        const dec = pk.dec = pk.dec || {}, sent = pk.sent || [];
+        if (pf[2] === 'fav') {
+          const id = +b.id;
+          if (!pk.res.items.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры нет в подборке' }, req), true;
+          if (b.on) { if (sent.includes(id) || (dec[id] && dec[id].s !== 'fav' && dec[id].s !== 'rej')) return send(res, 400, { error: 'Квартира уже отправлена или в очереди' }, req), true; decide(pk, id, 'fav'); }
+          else if (dec[id] && dec[id].s === 'fav') { delete dec[id]; pk.ver = (pk.ver || 0) + 1; }
+          bump && bump(a.user.id); save();
+          return send(res, 200, { ok: true, dec, queue: qState(a.user.id, pf[1]) }, req), true;
+        }
+        // «Отправить все»: избранные в очередь — в том порядке, в каком их добавляли
+        const ch = (db.chats[a.user.id] || {})[pf[1]], conn = ch && db.connections[ch.conn];
+        if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
+        const q = queueOf(a.user.id, pf[1]), has = new Set(crm.objects.map((o) => o.id));
+        const ids = Object.entries(dec).filter(([, v]) => v.s === 'fav').sort((x, y) => x[1].at - y[1].at).map(([k]) => +k).filter((id) => has.has(id) && !sent.includes(id));
+        for (const id of ids) if (!q.items.includes(id) && !(q.cur && q.cur.id === id)) { q.items.push(id); decide(pk, id, 'q'); }
+        bump && bump(a.user.id); save(); qTick();
+        return send(res, 200, { ok: true, n: ids.length, dec, queue: qState(a.user.id, pf[1]) }, req), true;
+      }
       const pr = p.match(/^\/api\/chats\/(-?\d+)\/pick\/reject$/);
       if (pr && req.method === 'POST') {
         const b = await body(req), pk = (db.picks[a.user.id] || {})[pr[1]], id = +b.id;
