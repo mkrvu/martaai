@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const { webmToOgg } = require('./ogg');
 const { thumbAsync } = require('./thumb');
+const wm = require('./wm');
 const UALS = new AsyncLocalStorage();   // чей подбор сейчас идёт — чтобы считать расходы ИИ по сотрудникам
 
 const DEF_CRM = 'https://adresacrm.ru';
@@ -201,6 +202,47 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     for (let k = 0; k < 10; k++) for (const ph of lists) { const f = ph[k]; if (f && !PF_SET.has(f) && !done(f, k)) { PF_SET.add(f); PF_Q.push([f, k]); } }
     while (pfRun < 4 && PF_Q.length) { pfRun++; (async () => { while (PF_Q.length) { const [f, k] = PF_Q.shift(); try { await photoFile(f); await thumbFile(f); if (k) await thumbFile(f, true); } catch {} PF_SET.delete(f); } })().finally(() => pfRun--); }
   }
+  // ---------- водяной знак площадки ----------
+  // Фото с Авито, ЦИАН, Яндекса и Юлы клиенту уходят только очищенными от знака (wm.js). Чистим один раз на квартиру,
+  // в фоне, как только она попала в подборку: w-<фото> — очищенная копия до 1080 px, wm-<id>.json — итог по квартире.
+  // Не удалось очистить фото — оно клиенту не уходит; не осталось ни одного — квартира не уходит, очередь идёт дальше
+  const WM = { av: 'avito', ci: 'cian', ya: 'yandex', yu: 'youla', ads: 'avito' }, WMN = { avito: 'Авито', cian: 'ЦИАН', yandex: 'Яндекс', youla: 'Юла' };
+  const wmOf = (o) => (o && WM[o.src]) || null;
+  const wmRes = (id) => { try { return JSON.parse(fs.readFileSync(path.join(PH_DIR, 'wm-' + id + '.json'), 'utf8')); } catch { return null; } };
+  const wmPlatAt = (pl) => { try { return fs.statSync(path.join(PH_DIR, 'wm-' + pl + '.bin')).mtimeMs; } catch { return 0; } };
+  // итог ещё годится: те же фото, и с тех пор площадка не «выучила» знак заново (тогда пробуем непочищенные ещё раз)
+  const wmFresh = (o, r) => { const want = (o.photos || []).slice(0, 30); if (!r || r.files.length !== want.length || want.some((f, i) => r.files[i] !== f)) return false;
+    return r.ok.every((x, i) => x !== 1 || fs.existsSync(path.join(PH_DIR, 'w-' + want[i]))) && (r.ok.every((x) => x === 1) || wmPlatAt(wmOf(o)) <= r.at); };
+  const WM_RUN = new Map();
+  function wmClean(o) {
+    const pl = wmOf(o); if (!pl) return Promise.resolve(null);
+    const r0 = wmRes(o.id); if (wmFresh(o, r0)) return Promise.resolve(r0);
+    if (WM_RUN.has(o.id)) return WM_RUN.get(o.id);
+    const run = (async () => {
+      const want = (o.photos || []).slice(0, 30), bufs = [];
+      for (const f of want) bufs.push(await photoBuf(f));
+      const have = want.map((f, i) => bufs[i] ? i : -1).filter((i) => i >= 0);
+      let out = have.length ? await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR) : [];
+      if (out && out.error) { console.error('водяной знак:', o.id, out.error); out = await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR); }   // поток упал — ещё раз
+      if (!out || out.error) throw new Error('очистка фото не удалась' + (out && out.error ? ': ' + out.error : ''));
+      const ok = want.map(() => 'фото не загрузилось из CRM');
+      have.forEach((i, k) => { const x = out[k]; if (x && x.buf) { const t = path.join(PH_DIR, 'w-' + want[i]); fs.writeFileSync(t + '.tmp', Buffer.from(x.buf), { mode: 0o600 }); fs.renameSync(t + '.tmp', t); ok[i] = 1; } else ok[i] = (x && x.why) || 'не очищено'; });
+      const r = { files: want, ok, at: Date.now(), pl };
+      fs.writeFileSync(path.join(PH_DIR, 'wm-' + o.id + '.json'), JSON.stringify(r), { mode: 0o600 });
+      if (ok.some((x) => x !== 1)) console.log('водяной знак: квартира', o.id, WMN[pl], 'очищено', ok.filter((x) => x === 1).length, 'из', want.length);
+      return r;
+    })().finally(() => WM_RUN.delete(o.id));
+    WM_RUN.set(o.id, run); return run;
+  }
+  // фоном, по одной квартире: очистка — секунды процессора на квартиру
+  const WMQ = []; let wmBusy = false;
+  function wmPrefetch(ids) {
+    const by = new Map(crm.objects.map((o) => [o.id, o]));
+    for (const id of ids) { const o = by.get(id); if (wmOf(o) && (o.photos || []).length && !WMQ.includes(id) && !wmFresh(o, wmRes(id))) WMQ.push(id); }
+    if (wmBusy) return; wmBusy = true;
+    (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); } catch (e) { console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
+  }
+
   // Telegram сам по ссылке фото не скачивает (наш сервер ему недоступен) — загружаем файлы
   async function tgForm(method, fields, files) {
     const fd = new FormData();
@@ -213,6 +255,12 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   async function photo(req, res, f) {
     const url = new URL(req.url, 'http://x');
+    if (f.startsWith('w-')) {   // очищенная от знака копия (для проверки в админке)
+      const file = path.join(PH_DIR, f);
+      if (url.searchParams.get('s') !== sign(f) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
+      return fs.createReadStream(file).pipe(res);
+    }
     if (!/^(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg$/.test(f) || url.searchParams.get('s') !== sign(f)) { res.writeHead(404); return res.end(); }
     const file = path.join(PH_DIR, f);
     try {
@@ -309,7 +357,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const items = [...by.values()].sort((x, y) => y.score - x.score);
     const fresh = items.filter((x) => !had.has(x.id));
     mon(uid).off += fresh.length;   // предложено Мартой (каждая квартира клиенту — один раз)
-    try { prefetch(items.filter((x) => !keep.dec[x.id] && !keep.sent.includes(x.id)).slice(0, 60).map((x) => x.id)); } catch (e) { console.error('фото заранее:', e.message); }
+    try { const ids = items.filter((x) => !keep.dec[x.id] && !keep.sent.includes(x.id)).slice(0, 60).map((x) => x.id); prefetch(ids); wmPrefetch(ids); } catch (e) { console.error('фото заранее:', e.message); }
     if (watch) u[chat] = { ...old, ...keep, res: { ...old.res, items }, wat: now, wn: fresh.length, ver: (old.ver || 0) + 1 };
     else u[chat] = { ...keep, at: now, text, base: base || keep.base, res: { ...out, items, found: out.items.length, fresh: fresh.length }, err: null, wat: old && old.wat, ver: ((old && old.ver) || 0) + 1 };
     return fresh.length;
@@ -444,6 +492,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     try { const t = await thumbFile(f); if (t) { const tb = fs.readFileSync(t); if (tb.length > 1500) return tb; } } catch (e) { /* оригинал */ }
     return b;
   }
+  const wmBuf = (f) => { try { const b = fs.readFileSync(path.join(PH_DIR, 'w-' + f)); return b.length > 1500 ? b : null; } catch { return null; } };   // только очищенная копия, без запасного оригинала
   async function sendListing(uid, chatId, cur) {
     if (cur.fw) return sendCopy(uid, chatId, cur);
     const ch = (db.chats[uid] || {})[chatId], o = crm.objects.find((x) => x.id === cur.id);
@@ -454,14 +503,22 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       // фото забираем из CRM по 4 сразу (по одному — минуты на квартиру)
       const want = (o.photos || []).slice(0, 30), ok = new Set(); let k = 0;
       await Promise.all([0, 1, 2, 3].map(async () => { while (k < want.length) { const f = want[k++]; if (await photoBuf(f)) ok.add(f); } }));
-      const got = want.filter((f) => ok.has(f));
+      let got = want.filter((f) => ok.has(f));
       if (want.length && !got.length) { const e = new Error('не загрузились фото из CRM'); e.noPhotos = true; throw e; }
+      const pl = wmOf(o);
+      if (pl && got.length) {
+        // клиенту — только очищенные от знака площадки; не очистилось ни одно — квартиру пропускаем
+        let r; try { r = await wmClean(o); } catch (er) { const e = new Error(er.message); e.wm = true; throw e; }
+        got = want.filter((f, i) => r.ok[i] === 1);
+        if (!got.length) { const e = new Error(`не удалось убрать водяной знак ${WMN[pl]} с фото`); e.wm = true; throw e; }
+        cur.wm = 1;
+      }
       cur.files = got; cur.parts = 0; save();
     }
     const n = Math.ceil(cur.files.length / 10);
     for (let k = cur.parts; k < n; k++) {
       const names = cur.files.slice(k * 10, k * 10 + 10), part = [];
-      for (const f of names) { const b = await sendBuf(f); if (!b) throw new Error('фото пропало из кэша, повторю'); part.push(b); }
+      for (const f of names) { const b = cur.wm ? wmBuf(f) : await sendBuf(f); if (!b) throw new Error('фото пропало из кэша, повторю'); part.push(b); }
       const files = Object.fromEntries(part.map((b, i) => ['p' + i, b]));
       let res;
       if (part.length > 1) {
@@ -488,7 +545,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
   // in — сколько мс до следующей отправки: таймер на телефоне считается от его часов (часы сервера и телефона расходятся)
   const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items.map((x) => typeof x === 'object' ? { fw: 1 } : x), next: q.next, in: Math.max(0, (q.next || 0) - Date.now()), sending: q.cur ? (q.cur.id != null ? q.cur.id : 'fw') : null, paused: !!q.paused, error: q.error || null, ...(isStale((db.chats[uid] || {})[chatId]) ? { stale: 1 } : {}) } : { items: [], next: 0, in: 0 }; };
-  const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
+  const gap = () => process.env.MARTA_Q_GAP ? +process.env.MARTA_Q_GAP : (25 + Math.floor(Math.random() * 41)) * 1000;   // MARTA_Q_GAP — только для проверок
   // чаты отправляются независимо: пока у одного клиента уходят фото, другие не ждут
   const qBusy = new Set();
   async function qOne(uid, chatId, q) {
@@ -497,7 +554,11 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     catch (e) {
       cur.tries = (cur.tries || 0) + 1; console.error('очередь квартир:', cur.id, e.message);
       const started = (cur.parts || 0) > 0 || cur.cap;
-      if (cur.tries < 4) { q.next = Date.now() + Q_RETRY * cur.tries; }
+      if (e.wm && !started) {
+        // фото со знаком площадки клиенту нельзя: квартиру пропускаем сразу, следующие в очереди уходят как обычно
+        const pk = (db.picks[uid] || {})[chatId]; if (pk && pk.dec) { delete pk.dec[cur.id]; pk.ver = (pk.ver || 0) + 1; }
+        q.error = 'Квартира не отправлена: ' + e.message + '. Она вернулась в «Новое», остальные отправляются дальше'; q.cur = null; q.next = Date.now() + 3000;
+      } else if (cur.tries < 4) { q.next = Date.now() + Q_RETRY * cur.tries; }
       else if (!started) {
         // ничего не ушло — перепутать нечего: квартира возвращается в «Новое», очередь идёт дальше
         const pk = (db.picks[uid] || {})[chatId]; if (pk && pk.dec) { delete pk.dec[cur.id]; pk.ver = (pk.ver || 0) + 1; }
@@ -662,7 +723,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     async handlePublic(req, res, p) {
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }
-      const m = p.match(/^\/p\/((?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
+      const m = p.match(/^\/p\/((?:w-)?(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg)$/); if (m) { await photo(req, res, m[1]); return true; }
       return false;
     },
     async handle(req, res, p, a) {
@@ -988,6 +1049,25 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         save();
         if (b.crmToken || b.crmUrl) await syncNow();
         return send(res, 200, { ok: true }, req), true;
+      }
+      // ---- админ: проверка очистки водяных знаков, «до/после» на настоящих квартирах из базы ----
+      if (p === '/api/admin/wm' && req.method === 'GET') {
+        const b = baseOf(req), plats = {};
+        for (const pl of ['avito', 'cian', 'yandex', 'youla']) {
+          const all = crm.objects.filter((o) => wmOf(o) === pl && (o.photos || []).length), done = all.map((o) => [o, wmRes(o.id)]).filter(([, r]) => r);
+          const flats = done.sort((x, y) => y[1].at - x[1].at).slice(0, 8).map(([o, r]) => ({ id: o.id, addr: short(o.addr, 80), src: o.src,
+            photos: r.files.slice(0, 12).map((f, i) => ({ orig: photoUrl(b, f) + '&w=1', clean: r.ok[i] === 1 ? photoUrl(b, 'w-' + f) : null, why: r.ok[i] === 1 ? '' : r.ok[i] })) }));
+          plats[pl] = { name: WMN[pl], flats: all.length, checked: done.length, sendable: done.filter(([, r]) => r.ok.some((x) => x === 1)).length, learned: wm.hasCache(PH_DIR, pl), running: WMQ.length, list: flats };
+        }
+        return send(res, 200, { plats }, req), true;
+      }
+      if (p === '/api/admin/wm' && req.method === 'POST') {
+        const bd = await body(req), pl = String(bd.pl || '');
+        if (!WMN[pl]) return send(res, 400, { error: 'Нет такой площадки' }, req), true;
+        // сначала квартиры, где фото больше — по ним площадка «выучит» знак
+        const ids = crm.objects.filter((o) => wmOf(o) === pl && (o.photos || []).length).sort((a, b) => (b.photos || []).length - (a.photos || []).length).slice(0, Math.min(10, +bd.n || 5)).map((o) => o.id);
+        prefetch(ids); wmPrefetch(ids);
+        return send(res, 200, { ok: true, n: ids.length }, req), true;
       }
       if (p === '/api/admin/marta/sync' && req.method === 'POST') { await syncNow(); return send(res, 200, { count: crm.objects.length, at: sync.at, error: sync.error }, req), true; }
       return false;

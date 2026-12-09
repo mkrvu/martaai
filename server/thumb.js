@@ -3,7 +3,7 @@
 // Без внешних программ: декодер и кодер jpeg-js лежат в vendor/ (лицензия BSD, см. vendor/jpeg-js/LICENSE).
 // PNG, WebP и битые файлы не трогаем — вернётся null, и отдаётся оригинал.
 // Сжатие занимает до секунды процессора на фото, поэтому идёт в отдельном потоке (thumbAsync), сервер не подвисает.
-const { Worker, isMainThread, parentPort } = require('worker_threads');
+const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 
 function isJpeg(buf) { return buf && buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8; }
 
@@ -77,7 +77,7 @@ function thumb(buf, W = 1080, q = 78) {
 }
 
 // ---------- отдельный поток ----------
-if (!isMainThread && parentPort) {
+if (!isMainThread && parentPort && workerData === 'thumb') {   // только в своём потоке: wm.js подключает thumb.js
   parentPort.on('message', ({ id, buf, W, q }) => {
     let out = null; try { out = thumb(Buffer.from(buf), W, q); } catch { out = null; }
     parentPort.postMessage({ id, out });
@@ -87,7 +87,7 @@ let wk = null, seq = 0;
 const wait = new Map();
 function worker() {
   if (wk) return wk;
-  wk = new Worker(__filename);
+  wk = new Worker(__filename, { workerData: 'thumb' });
   wk.unref();
   wk.on('message', ({ id, out }) => { const p = wait.get(id); if (p) { wait.delete(id); p(out ? Buffer.from(out) : null); } });
   const fail = () => { for (const p of wait.values()) p(null); wait.clear(); wk = null; };

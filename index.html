@@ -556,6 +556,9 @@ html[data-theme=light] .cvp{background:#fff}
 .thp .m{height:11px;border-radius:6px;width:58%}.thp .m.s{width:40%}.thp .m.out{align-self:flex-end;background:#7c5cf0}
 .thp.dark .m.in{background:#2c2c2e}.thp.light .m.in{background:#fff}
 .thp .f{margin-top:auto;height:10px;border-radius:5px}.thp.dark .f{background:#1c1c1e}.thp.light .f{background:#fff}
+.wmf{margin:14px 0 4px}.wmf>b{display:block;font-size:15px}.wmf>small{display:block;color:var(--sub);font-size:13px;margin:2px 0 8px}
+.wmr{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px}.wmr img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:rgba(127,127,127,.18);cursor:zoom-in}
+.wmno{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;aspect-ratio:4/3;border-radius:8px;background:rgba(255,69,58,.14);color:#ff453a;font-size:13px;font-weight:600;padding:8px}.wmno small{color:var(--sub);font-weight:400;font-size:12px}
 </style>
 </head>
 <body>
@@ -1860,7 +1863,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  const html=`<div data-sec="conn"><h3>Марта</h3><div class="grp tgc">
  <div class="tgs ${aiOk&&st.openaiKey?'ok':''}"><span class="tgd ${aiOk&&st.openaiKey?'':'w'}"></span><div><b>ИИ (OpenAI), ${!st.openaiKey?'нет ключа':aiOk?'доступен':'недоступен'}</b><small>${st.openaiKey?'Модель '+esc(st.model)+(aiOk?'':', '+esc(ai||'нет ответа')):'Вставьте ключ OpenAI в разделе «Настройки»'}</small></div></div>
  <div class="tgs ${crOk?'ok':''}"><span class="tgd ${crOk?'':'w'}"></span><div><b>CRM «Адреса», ${cr.busy?'обновляю…':crOk?cr.count+' '+plural(cr.count,'квартира','квартиры','квартир'):'нет данных'}</b><small>${cr.error?esc(cr.error):`${Object.entries(cr.bySrc||{}).map(([k,n])=>(SRCN[k]||k)+' '+n).join(', ')}. С фото ${cr.withPhotos}, без точки на карте ${cr.noPoint}, станций метро ${cr.stations}${(cr.warn||[]).length?'. Не загрузилось: '+cr.warn.join('; '):''}`}, обновлено ${dt(cr.at)}</small></div></div>
- <button class="tgb g" id="mSync">Обновить квартиры из CRM</button></div>
+ <button class="tgb g" id="mSync">Обновить квартиры из CRM</button><button class="tgb g" id="mWm" style="margin-top:8px">Водяные знаки: проверка «до/после»</button></div>
 </div><div data-sec="set"><h3>Подбор</h3><form class="grp" id="mSet">
  <div class="kvf"><label for="mOk">Ключ OpenAI${st.openaiKey?', сохранён '+esc(st.openaiKey):', не задан'}</label><input id="mOk" type="password" autocomplete="off" placeholder="${st.openaiKey?'Оставьте пустым, чтобы не менять':'sk-…'}"></div>
  <div class="kvf"><label for="mMd">Модель</label><input id="mMd" autocomplete="off" value="${esc(st.model)}"></div>
@@ -1878,6 +1881,7 @@ async function renderMarta(){const box=$('#admMarta');if(!box)return;let M,H={};
  const B=$('#admMarta');if(B._h===html)return;B._h=html;{const pf=$('#vAdmin .pf'),y=pf?pf.scrollTop:0;B.innerHTML=html;if(pf)pf.scrollTop=y}
  B.addEventListener('input',()=>{MDIRTY=true});
  const save=async(body,msg)=>{try{await api('/api/admin/marta',{body});toast(msg);MDIRTY=false;renderMarta()}catch(er){toast(er.message)}};
+ {const wb=$('#mWm');if(wb)wb.onclick=wmPanel}
  $('#mSync').onclick=async e=>{e.target.disabled=true;e.target.textContent='Обновляю…';try{const j=await api('/api/admin/marta/sync',{body:{}});toast(j.error?'CRM: '+j.error:'Квартир из CRM: '+j.count)}catch(er){toast(er.message)}MDIRTY=false;renderMarta()};
  $('#mSet').onsubmit=e=>{e.preventDefault();const b={model:$('#mMd').value,crmUrl:$('#mCu').value,priceIn:$('#mPi').value,priceOut:$('#mPo').value,usdRub:$('#mUr').value,dayTok:$('#mDt').value,pickTtlH:$('#mTtl').value};if($('#mOk').value.trim())b.openaiKey=$('#mOk').value.trim();if($('#mCt').value.trim())b.crmToken=$('#mCt').value.trim();save(b,'Настройки Марты сохранены')};
  B.querySelectorAll('[data-stp]').forEach(x=>x.onclick=()=>{ASTP=x.dataset.stp;renderMarta()});
@@ -2003,6 +2007,19 @@ setInterval(()=>{if(SES&&API!=null&&document.visibilityState==='visible'&&Date.n
 function cardPrev(k){const r=n=>room(n).replace('width="100%" height="100%"','width="100%" height="100%" aria-hidden="true"'),pills=`<b class="g"></b><b></b><b></b><b></b>`;
  return k==='album'?`<span class="cvp alb" aria-hidden="true"><span class="cvm">${r(2)}<span class="cvt over">${pills}</span><span class="cvd"><i class="a"></i><i></i><i></i><i></i></span></span><span class="cvl"><u style="width:62%"></u><b class="sr"></b></span><span class="cvl"><u style="width:44%"></u></span><span class="cvl"><u class="pr" style="width:52%"></u></span></span>`
   :`<span class="cvp col" aria-hidden="true"><span class="cvm"><span class="big">${r(2)}</span><span class="rs"><span>${r(3)}</span><span>${r(4)}</span><span>${r(5)}</span><span>${r(1)}</span></span></span><span class="cvt">${pills}<b class="sr"></b></span><span class="cvl"><u style="width:62%"></u></span><span class="cvl"><u style="width:44%"></u></span><span class="cvl"><u class="pr" style="width:52%"></u></span></span>`}
+// админ: проверка очистки водяных знаков площадок на настоящих квартирах из базы — слева как было, справа как уйдёт клиенту
+function wmPanel(){let pl='avito',D=null,tm=null;
+ const draw=()=>{if(!D)return'<div class="empty" style="padding:30px 0">Загрузка…</div>';const P=D.plats[pl];
+  return`<div class="seg" role="radiogroup" aria-label="Площадка" style="margin-bottom:12px">${Object.entries(D.plats).map(([k,x])=>`<button role="radio" aria-checked="${k===pl}" class="${k===pl?'sel':''}" data-wpl="${k}">${x.name}</button>`).join('')}</div>
+  <div class="grp tgc"><div class="tgs ${P.learned?'ok':''}"><span class="tgd ${P.learned?'':'w'}"></span><div><b>${P.learned?'Знак площадки найден':'Знак площадки ещё не найден'}</b><small>В базе ${P.flats} ${plural(P.flats,'квартира','квартиры','квартир')} с фото. Проверено ${P.checked}, можно отправлять ${P.sendable}${P.running?`. В работе ${P.running}`:''}</small></div></div>
+  <button class="tgb" data-wrun>${P.running?'Чищу…':'Проверить 5 квартир'}</button><small class="tgh" style="padding:6px 0 0">Фото, с которого знак убрать не удалось, клиенту не уходит. Квартира без единого очищенного фото пропускается, очередь идёт дальше</small></div>
+  ${P.list.map(f=>`<div class="wmf"><b>${esc(f.addr||'Квартира '+f.id)}</b><small>${f.photos.filter(x=>x.clean).length} из ${f.photos.length} фото очищено</small>${f.photos.map(x=>`<div class="wmr"><img loading="lazy" alt="До" src="${esc(x.orig)}" data-wz="${esc(x.orig)}">${x.clean?`<img loading="lazy" alt="После" src="${esc(x.clean)}" data-wz="${esc(x.clean)}">`:`<div class="wmno">Не уйдёт клиенту<small>${esc(x.why)}</small></div>`}</div>`).join('')}</div>`).join('')||(P.flats?'<div class="empty" style="padding:20px 0">Нажмите «Проверить 5 квартир»: Марта очистит фото и покажет, что получилось</div>':'<div class="empty" style="padding:20px 0">Квартир с этой площадки в базе нет</div>')}`};
+ const load=async()=>{try{D=await api('/api/admin/wm')}catch(er){toast(er.message);return}const b=$('#wmb');if(!b){clearTimeout(tm);return}const y=b.scrollTop;b.innerHTML=draw();b.scrollTop=y;clearTimeout(tm);if(Object.values(D.plats).some(x=>x.running))tm=setTimeout(load,4000)};
+ panel('Водяные знаки',`<div class="bd" id="wmb">${draw()}</div>`,async(e)=>{
+  const t=e.target.closest('[data-wpl]');if(t){pl=t.dataset.wpl;$('#wmb').innerHTML=draw();$('#wmb').scrollTop=0;return}
+  const z=e.target.closest('[data-wz]');if(z){const r=z.parentNode,u=[...r.querySelectorAll('[data-wz]')].map(i=>i.dataset.wz);gOpen(u,u.indexOf(z.dataset.wz),z);return}
+  const r=e.target.closest('[data-wrun]');if(r){r.disabled=true;r.textContent='Чищу…';try{const j=await api('/api/admin/wm',{body:{pl,n:5}});toast(j.n?`Чищу ${j.n} ${plural(j.n,'квартиру','квартиры','квартир')}, это до минуты`:'Квартир нет');setTimeout(load,1500)}catch(er){toast(er.message);r.disabled=false}}});
+ $('#layer .panel').classList.add('tall');load()}
 function bindLook(v){
  v.onclick=e=>{const t=e.target.closest('[data-theme-set]'),a=e.target.closest('[data-acc]'),w=e.target.closest('[data-wall]'),cd=e.target.closest('[data-card-set]');
   if(cd){UI.card=cd.dataset.cardSet}else if(t){UI.theme=t.dataset.themeSet}else if(a){UI.accent=a.dataset.acc}else if(w){if(w.dataset.wall==='gallery'){$('#wallFile').click();return}UI.wall=w.dataset.wall}else return;
