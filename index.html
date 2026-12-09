@@ -126,10 +126,10 @@ html[data-theme=light] .pane::before,html[data-theme=light] .pvw::before{filter:
 .wb::before{content:"";width:9px;height:9px;border-radius:50%;background:#a98bff;box-shadow:0 0 0 0 rgba(169,139,255,.7);animation:mpulse 1.8s ease-in-out infinite}
 .wb:hover{background:rgba(124,92,240,.25)}
 @keyframes mpulse{0%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,.7)}50%{opacity:.45;box-shadow:0 0 0 5px rgba(169,139,255,0)}100%{opacity:1;box-shadow:0 0 0 0 rgba(169,139,255,0)}}
-.qbar{display:flex;align-items:center;gap:8px;padding:3px 10px 3px 14px;background:rgba(22,22,24,.94);border-top:.5px solid var(--sep);z-index:2;font-size:13.5px;animation:rise .25s}
-.qbar .qt{flex:1;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.qbar .qi{font-size:13px}.qbar.err .qt{color:#ff9f0a}
-.qbar button{font-size:13.5px;font-weight:600;color:var(--blue);min-height:30px;padding:0 6px}
-.qbar button.cx{color:var(--sub);font-size:15px;min-width:30px}
+.qbar{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 8px 4px 16px;background:rgba(22,22,24,.94);border-top:.5px solid var(--sep);z-index:2;font-size:15px;animation:rise .25s;cursor:pointer}
+.qbar .qt{flex:1;min-width:0;line-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.qbar .qi{font-size:15px}.qbar.err .qt{color:#ff9f0a}
+.qbar button{font-size:15px;font-weight:600;color:var(--blue);min-height:40px;padding:0 10px}
+.qbar button.cx{color:var(--sub);font-size:17px;min-width:40px}
 .sbtn.q{background:#3a3150;color:#cdbdff}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap}.btnrow .bigbtn{flex:1;min-width:150px;white-space:nowrap;padding:0 10px}
 .bigbtn.g{background:#2c2c2e}.linkred{color:var(--red);font-size:15px;min-height:40px;margin-top:2px}
@@ -1110,12 +1110,12 @@ function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c
  if(c.real&&Q.stale&&!Q.sending){const ph=`<div class="qbar err"><span class="qi">⏸</span><div class="qt" data-q="open" role="button" tabindex="0">Очередь ждёт: в чате не было сообщений 24 часа</div><button data-q="tg" title="Написать клиенту в Telegram">Написать</button></div>`;if(el.dataset.p!=='s'||!el.firstChild){el.innerHTML=ph;el.dataset.p='s'}return}
  if(el.dataset.p==='1'||el.dataset.p==='s'){el.innerHTML='';el.dataset.p=''}
  const snd=c.real&&Q.sending,rest=c.real?Q.items.length:n,mode=snd?(rest?'s2':'s1'):'w';
- const txt=snd?(rest?`Отправляю квартиру, в очереди ещё ${rest}`:'Отправляю квартиру клиенту…'):`Очередь ${n}, следующая через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+ const txt=snd?(rest?`Отправляю квартиру, в очереди ещё ${rest}`:'Отправляю квартиру клиенту…'):`Очередь ${n}, через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
  const html=`<div class="qbar"><span class="qi">${snd?'📤':'🕓'}</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">${txt}</div>${mode==='w'?'<button data-q="now" title="Отправить следующую сейчас">Сейчас</button>':''}${mode!=='s1'?'<button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button>':''}</div>`;
  if(el.dataset.k!==mode){el.innerHTML='';el.dataset.k=mode}
  if(!el.firstChild){el.innerHTML=html}else{const q=el.querySelector('.qt');if(q&&q.textContent!==txt)q.textContent=txt}}
 $('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
-$('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
+$('#pane').addEventListener('click',e=>{const qb=e.target.closest('#qbar .qbar'),b=e.target.closest('[data-q]')||(qb&&qb.querySelector('.qt[data-q]'));if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
  if(c.real){const k=b.dataset.q;if(k==='open'){realQueue(c);return}if(k==='tg'){tgOpen(c);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{setQ(c,j.queue);if(j.dec)c.dec=j.dec;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
  if(b.dataset.q==='open'){queuePanel(c);return}
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,qShift(c),true)}
