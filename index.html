@@ -422,13 +422,13 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjus
 .pkd{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(0,0,0,.35)}
 .peek{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100% - 28px));display:flex;flex-direction:column;gap:8px;animation:pkin .22s cubic-bezier(.2,.9,.3,1)}
 @keyframes pkin{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
-.pkc{display:flex;flex-direction:column;width:100%;height:min(56vh,470px);border-radius:16px;overflow:hidden;background:var(--wall);text-align:left;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+.peek{max-height:calc(100% - 24px)}.pkc{cursor:pointer;outline:none;display:flex;flex-direction:column;width:100%;height:min(56vh,470px);flex:0 1 auto;min-height:200px;border-radius:16px;overflow:hidden;background:var(--wall);text-align:left;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.45)}
 .pkh{display:flex;gap:10px;align-items:center;padding:9px 12px;background:rgba(28,28,30,.94);flex:none}
 [data-theme=light] .pkh{background:rgba(255,255,255,.95)}
 .pkh .av,.pkh .mlogo{margin:0}
 .pkt{display:flex;flex-direction:column;min-width:0}.pkt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pkt small,.pkt .s{font-size:12.5px;color:var(--sub)}
-.pkm{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:8px 0;pointer-events:none}
-.pkm .wrap{min-height:0;padding:0 10px}
+.pkm{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;display:block;padding:8px 0;scrollbar-width:none}.pkm::-webkit-scrollbar{display:none}.pkm .wrap *{pointer-events:none}.pkm .wrap>*{max-width:100%}.pkm .wrap{overflow:hidden}
+.pkm .wrap{min-height:100%;padding:0 10px}
 .pkm .enter{animation:none}
 </style>
 </head>
@@ -1764,9 +1764,14 @@ function askDelete(c){sheet(`<div class="sg"><div class="h"><b>Удалить ч
  c.queue=[];delete C[c.id];order.splice(order.indexOf(c.id),1);if(openId===c.id){openId=null;$('#app').classList.remove('chat');$('#pane').innerHTML=''}renderList();toast('Чат удалён')})}
 function chatMenu(c){if(!c)return;closeSwipe();
  const items=c.marta||c.real?'':`${c.p?`<button class="it" data-r="pause">${c.watch?'Поставить Марту на паузу':'Снять Марту с паузы'}</button>`:''}<button class="it red" data-r="del">Удалить чат</button>`;
- $('#layer').innerHTML=`<div class="dim pkd"></div><div class="peek"><button class="pkc" aria-label="Открыть чат ${esc(c.name)}"><div class="pkh">${av(c,38)}<div class="pkt"><b>${esc(c.name)}</b><small>${status(c)}</small></div></div><div class="pkm"><div class="wrap">${c.msgs.length?c.msgs.slice(-40).map(m=>mHTML(c,m)).join(''):'<div class="empty">Здесь пока нет сообщений</div>'}</div></div></button>${items?`<div class="sg">${items}</div>`:''}</div>`;
+ $('#layer').innerHTML=`<div class="dim pkd"></div><div class="peek"><div class="pkc" role="button" tabindex="0" aria-label="Открыть чат ${esc(c.name)}"><div class="pkh">${av(c,38)}<div class="pkt"><b>${esc(c.name)}</b><small>${status(c)}</small></div></div><div class="pkm"><div class="wrap">${c.msgs.length?c.msgs.slice(-80).map(m=>mHTML(c,m)).join(''):'<div class="empty">Здесь пока нет сообщений</div>'}</div></div></div>${items?`<div class="sg">${items}</div>`:''}</div>`;
  const L=$('#layer');L.querySelector('.dim').onclick=closeLayer;// предпросмотр не отмечает сообщения прочитанными
- L.querySelector('.pkc').onclick=()=>{closeLayer();openChat(c.id)};
+ const pc=L.querySelector('.pkc');pc.onclick=()=>{closeLayer();openChat(c.id)};pc.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pc.onclick()}};pc.focus({preventScroll:true});
+ // переписку в предпросмотре можно листать; открывается с самого нового сообщения и держится внизу, пока грузятся фото
+ const pm=L.querySelector('.pkm');let held=true;const bot=()=>{if(held)pm.scrollTop=pm.scrollHeight};bot();requestAnimationFrame(bot);
+ pm.querySelectorAll('img').forEach(im=>{im.loading='eager';im.addEventListener('load',bot)});
+ pm.addEventListener('scroll',()=>{if(pm.scrollHeight-pm.scrollTop-pm.clientHeight>4)held=false},{passive:true});
+ ['wheel','touchstart'].forEach(ev=>pm.addEventListener(ev,()=>{held=false},{passive:true,once:true}));
  L.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{closeLayer();if(b.dataset.r==='pause')togglePause(c);if(b.dataset.r==='del')askDelete(c)})}
 (()=>{const rows=$('#rows');let st=null;
  rows.addEventListener('contextmenu',e=>{const rw=e.target.closest('.rw');if(!rw)return;e.preventDefault();chatMenu(C[rw.dataset.id])});
