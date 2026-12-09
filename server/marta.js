@@ -656,7 +656,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
 
   // ---------- обработчик ----------
   return {
-    sync, syncNow, matcher, mediaPath, avatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }),
+    sync, syncNow, matcher, mediaPath, avatarPath, pickInfo, crmState: () => ({ count: crm.objects.length, at: sync.at, error: sync.error }), geoStatus: () => (matcher.geoStatus ? matcher.geoStatus() : null),
     async handlePublic(req, res, p) {
       const mm = p.match(/^\/m\/(\d+)\/(-?\d+)\/(\d+)\.(jpg|ogg|mp4|mp3|m4a)$/); if (mm) { await media(req, res, mm[1], mm[2], mm[3], mm[4]); return true; }
       const av = p.match(/^\/a\/(\d+)\/(\d+)\.jpg$/); if (av) { await avatar(req, res, av[1], av[2]); return true; }

@@ -14,8 +14,18 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://mkrvu.github.io').split
 const SESSION_DAYS = 30;
 const LOGIN_TTL = 10 * 60e3;
 const TG_API = process.env.TG_API || 'https://api.telegram.org';
+// карта (Photon) через туннель с зарубежного сервера: relay-georgia.sh с SERVICE=photon пишет в /etc/hosts «127.0.0.1 photon.komoot.io»
+// и открывает туннель на порт 8445 — тогда ищем места через него (сертификат проверяется как обычно)
+if (!process.env.GEO_API) try { if (/^\s*127\.0\.0\.1\s+photon\.komoot\.io\b/m.test(fs.readFileSync('/etc/hosts', 'utf8'))) process.env.GEO_API = 'https://photon.komoot.io:8445/api/'; } catch {}
 // OpenAI через свой прокси на зарубежном сервере (ho.ge); можно переопределить переменной OPENAI_API
 const OPENAI_API = (process.env.OPENAI_API || 'https://92-118-150-108.sslip.io').replace(/\/+$/, '').replace(/\/v1$/, '');
+
+// состояние поиска мест на карте для /api/health
+function geoHealth() {
+  const g = MARTA && MARTA.geoStatus ? MARTA.geoStatus() : null, via = process.env.GEO_API ? (/photon\.komoot\.io:8445/.test(process.env.GEO_API) ? 'туннель' : 'свой адрес') : 'напрямую';
+  if (!g) return via;
+  return via + (g.lastOkAt && (!g.lastErrAt || g.lastOkAt > g.lastErrAt) ? ', работает' : g.lastErrAt ? ', не отвечает: ' + g.lastErr : ', ещё не искала');
+}
 
 /* ---------- хранилище ---------- */
 fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -286,8 +296,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   // короткие адреса скриптов туннеля, чтобы набрать руками: curl -L <домен>/o | bash
-  if (p === '/o' || p === '/t') {
-    const sh = fs.readFileSync(path.join(__dirname, 'relay-georgia.sh'), 'utf8').replace('set -e\n', `set -e\nSERVICE=\${SERVICE:-${p === '/o' ? 'openai' : 'telegram'}}\n`);
+  if (p === '/o' || p === '/t' || p === '/p') {
+    const sh = fs.readFileSync(path.join(__dirname, 'relay-georgia.sh'), 'utf8').replace('set -e\n', `set -e\nSERVICE=\${SERVICE:-${p === '/o' ? 'openai' : p === '/p' ? 'photon' : 'telegram'}}\n`);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     return res.end(sh);
   }
@@ -299,7 +309,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   try {
-    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, crm: MARTA ? MARTA.crmState() : null, openai: aiState.ok ? 'доступен' : aiState.ok === false ? 'не работает: ' + aiState.error : 'проверяю', tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
+    if (p === '/api/health') return send(res, 200, { ok: true, bot: tgState.bot ? '@' + tgState.bot.username : null, botError: tgState.error, crm: MARTA ? MARTA.crmState() : null, openai: aiState.ok ? 'доступен' : aiState.ok === false ? 'не работает: ' + aiState.error : 'проверяю', map: geoHealth(), tokenSet: !!db.settings.botToken, admins: db.settings.admins.length }, req);
 
     // ---- вход через бота ----
     if (p === '/api/auth/start' && req.method === 'POST') {
