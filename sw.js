@@ -5,7 +5,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (er) { d = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Марта', {
-    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, data: { chat: d.chat || '' },
+    body: d.body || '', icon: 'icon-192.png', badge: 'favicon-32.png', tag: d.tag || undefined, renotify: !!d.tag, data: { chat: d.chat || '' },
   }));
 });
 self.addEventListener('notificationclick', (e) => {
