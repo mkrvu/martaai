@@ -172,7 +172,7 @@ html[data-theme=light] .rq b,html[data-theme=light] .rbt b{color:#5b3fd0}html[da
 .m .snd{display:flex;align-items:center;gap:8px;margin-bottom:2px}
 .m .snd .n{color:var(--marta);font-weight:600;font-size:14.5px}
 .m .only{font-size:11.5px;color:var(--sub);margin-left:auto;white-space:nowrap}
-.ftabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 12px 8px;flex:none}.ftabs::-webkit-scrollbar{display:none}
+.ftabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 12px 8px;flex:none}.ftabs::-webkit-scrollbar{display:none}.ft.ftadd{padding:0 12px;font-size:17px;font-weight:600}
 .ft{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;font-size:14.5px;font-weight:500;color:var(--sub);background:rgba(127,127,127,.14);-webkit-user-select:none;user-select:none}
 .ft.ftsel{color:#fff;background:#7c5cf0}.ft b{min-width:18px;height:18px;border-radius:9px;padding:0 5px;font-size:11.5px;display:flex;align-items:center;justify-content:center;background:var(--blue);color:#fff}.ft.ftsel b{background:rgba(255,255,255,.3)}
 .badge.bmu{background:#5a5a5e}.mui{display:inline-flex;vertical-align:-1px;margin-left:2px}
@@ -336,7 +336,7 @@ html.kb .inbar{padding-bottom:8px;background:linear-gradient(to bottom,rgba(0,0,
 .send.m{background:#7c5cf0}
 /* overlays */
 .dim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;animation:fade .2s}
-.sheet{position:fixed;z-index:21;left:50%;bottom:12px;transform:translateX(-50%);width:min(440px,calc(100% - 16px));display:flex;flex-direction:column;gap:8px;animation:up .28s cubic-bezier(.2,.9,.3,1)}
+.sheet{position:fixed;z-index:21;left:50%;bottom:calc(12px + var(--kb,0px));transition:bottom .3s cubic-bezier(.25,.8,.25,1);max-height:calc(100% - 24px - var(--kb,0px));overflow-y:auto;transform:translateX(-50%);width:min(440px,calc(100% - 16px));display:flex;flex-direction:column;gap:8px;animation:up .28s cubic-bezier(.2,.9,.3,1)}
 .sg{background:rgba(40,40,44,.98);border-radius:14px;overflow:hidden}
 .sg .h{padding:13px 16px 11px;text-align:center;color:var(--sub);font-size:13px;line-height:17px;border-bottom:.5px solid var(--sep)}
 .sg .h b{color:#fff;font-size:14px;display:block;margin-bottom:2px}
@@ -347,7 +347,7 @@ html.kb .inbar{padding-bottom:8px;background:linear-gradient(to bottom,rgba(0,0,
 .t .ed{font-style:normal;opacity:.85;margin-right:2px}
 .b.mpress{transform:scale(.97);transition:transform .15s}
 .msgs [data-m]{-webkit-touch-callout:none}@media (pointer:coarse){.msgs [data-m]{-webkit-user-select:none;user-select:none}}
-.panel{position:fixed;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 16px));max-height:min(760px,calc(100% - 24px));background:#1c1c1e;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;animation:zoom .25s cubic-bezier(.2,.9,.3,1)}
+.panel{position:fixed;z-index:21;left:50%;top:calc(50% - var(--kb,0px)/2);transform:translate(-50%,-50%);width:min(560px,calc(100% - 16px));max-height:min(760px,calc(100% - 24px - var(--kb,0px)));background:#1c1c1e;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;animation:zoom .25s cubic-bezier(.2,.9,.3,1)}
 .panel .ph1{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:.5px solid var(--sep)}
 .panel .ph1 b{flex:1;font-size:17px}
 .panel .x{color:var(--blue);font-size:16px;min-height:40px}
@@ -786,6 +786,7 @@ function renderList(){tabBadge();
   const lm=c.real&&[...c.msgs].reverse().find(m=>m.t==='in'||m.t==='out'),tick=c.pv&&c.pv.startsWith('<i>Вы:')?`<span class="ok">${ICON.one}</span>`:'';
   const sw=c.marta||c.real||c.wmb?'':`<div class="swa">${c.p?`<button class="sw-p" data-sw="pause" data-c="${id}">${c.watch?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>Пауза':'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>Марта'}</button>`:''}<button class="sw-d" data-sw="del" data-c="${id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button></div>`;
   return`<div class="rw" data-id="${id}">${sw}<button class="row ${id===openId?'active':''}" data-id="${id}">${avM(c,49)}<div class="meta"><div class="top"><div class="nm">${esc(c.name)}${c.marta?' <span class="chip-ai">ИИ-агент</span>':''}${mu?` <span class="mui" aria-label="Без звука">${ICON.mute}</span>`:''}</div><div class="tm">${tick}${c.time||''}</div></div><div class="bot"><div class="pv">${pv}</div>${right}</div></div></button></div>`}).join('');
+ if(FL&&!FL.chats.length&&!filter)rows.innerHTML='<div class="empty" style="padding:40px 24px">В папке пока нет чатов. Зажмите чат во вкладке «Все» и выберите «Добавить в папку»</div>';
  if(CALM.matches)return;let k=0;
  for(const e of rows.children){const f=first.get(e.dataset.id);if(f!=null){const d=f-e.getBoundingClientRect().top;if(d){e.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,.9,.3,1)'})}}
   else if(first.size){e.classList.add('rnew');e.style.animationDelay=Math.min(k++,14)*28+'ms';e.addEventListener('animationend',()=>{e.classList.remove('rnew');e.style.animationDelay=''},{once:true})}}
@@ -1882,7 +1883,7 @@ document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'){
  const stick=()=>{const m=msgs();if(m&&anchor!=null)m.scrollTop=m.scrollHeight-m.clientHeight-anchor;raf=performance.now()<until?requestAnimationFrame(stick):0};
  const setPad=(h,instant)=>{h=Math.max(0,Math.round(h));if(h<60)h=0;if(Math.abs(h-pad)<2)return;
   const m=msgs();anchor=m?Math.max(0,m.scrollHeight-m.clientHeight-m.scrollTop):null;
-  pad=h;app.classList.toggle('kbmv',!instant);app.style.bottom=h+'px';
+  pad=h;app.classList.toggle('kbmv',!instant);app.style.bottom=h+'px';document.documentElement.style.setProperty('--kb',h+'px');
   if(h>0)try{localStorage.setItem('marta-kbh',h)}catch(e){}
   until=performance.now()+(instant?0:360);if(!raf)raf=requestAnimationFrame(stick)};
  if(VK&&'overlaysContent' in VK){VK.overlaysContent=true;
@@ -2232,14 +2233,16 @@ function folderPick(c){const id=c.id,draw=()=>`<div class="sg"><div class="h"><b
   const f=PREFS.folders.find(x=>'f:'+x.id===r);if(!f)return;f.chats=f.chats.includes(id)?f.chats.filter(x=>x!==id):[...f.chats,id];prefsSave();ftabsDraw();renderList();go()});go()}
 function folderName(v,cb){sheet(`<div class="sg medit"><div class="h"><b>${v?'Название папки':'Новая папка'}</b>Например: «Срочные», «Ищут двушку», «Сделки»</div><input class="fsearch" id="fnm" maxlength="24" value="${esc(v)}" placeholder="Название" autocomplete="off" style="margin:4px 14px 10px;width:calc(100% - 28px)"><button class="it bold" data-r="ok">${v?'Сохранить':'Создать'}</button></div><div class="sg"><button class="it" data-r="x">Отмена</button></div>`,r=>{
   if(r!=='ok'){closeLayer();return}const n=$('#fnm').value.trim();if(!n){toast('Введите название');return}closeLayer();cb(n)});const i=$('#fnm');i&&i.focus();i&&i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#layer [data-r="ok"]').click()}})}
-function ftabsDraw(){const el=$('#ftabs');if(!el)return;const F=PREFS.folders;if(!REAL||!F.length){el.hidden=true;el.innerHTML='';if(FOLDER!=='all'){FOLDER='all'}return}
+function ftabsDraw(){const el=$('#ftabs');if(!el)return;const F=PREFS.folders;if(!REAL){el.hidden=true;el.innerHTML='';FOLDER='all';return}if(FOLDER!=='all'&&!F.some(f=>f.id===FOLDER))FOLDER='all';
  const un=f=>f.chats.reduce((a,id)=>a+(C[id]&&!isMute(id)?C[id].unread||0:0),0);
- el.hidden=false;el.innerHTML=[`<button class="ft ${FOLDER==='all'?'ftsel':''}" data-ft="all">Все</button>`,...F.map(f=>{const n=un(f);return`<button class="ft ${FOLDER===f.id?'ftsel':''}" data-ft="${esc(f.id)}">${esc(f.name)}${n?`<b>${n}</b>`:''}</button>`})].join('')}
+ el.hidden=false;el.innerHTML=[`<button class="ft ${FOLDER==='all'?'ftsel':''}" data-ft="all">Все</button>`,...F.map(f=>{const n=un(f);return`<button class="ft ${FOLDER===f.id?'ftsel':''}" data-ft="${esc(f.id)}">${esc(f.name)}${n?`<b>${n}</b>`:''}</button>`}),`<button class="ft ftadd" data-ft="+" aria-label="Новая папка" title="Новая папка">＋</button>`].join('')}
 (()=>{const el=$('#ftabs');let tm=0,fired=0;
  const menu=id=>{const f=PREFS.folders.find(x=>x.id===id);if(!f)return;fired=Date.now();sheet(`<div class="sg"><div class="h"><b>${esc(f.name)}</b>${f.chats.length} ${plural(f.chats.length,'чат','чата','чатов')}</div><button class="it" data-r="ren">Переименовать</button><button class="it red" data-r="del">Удалить папку</button></div><div class="sg"><button class="it bold" data-r="x">Отмена</button></div>`,r=>{
   if(r==='ren'){folderName(f.name,n=>{f.name=n;prefsSave();ftabsDraw()});return}
   closeLayer();if(r==='del'){PREFS.folders=PREFS.folders.filter(x=>x!==f);if(FOLDER===f.id)FOLDER='all';prefsSave();ftabsDraw();renderList();toast('Папка удалена, чаты остались')}})};
- el.addEventListener('click',e=>{const b=e.target.closest('[data-ft]');if(!b||Date.now()-fired<600)return;FOLDER=b.dataset.ft;ftabsDraw();renderList()});
+ el.addEventListener('click',e=>{const b=e.target.closest('[data-ft]');if(!b||Date.now()-fired<600)return;
+  if(b.dataset.ft==='+'){folderName('',n=>{const f={id:'f'+Date.now().toString(36),name:n,chats:[]};PREFS.folders.push(f);FOLDER=f.id;prefsSave();ftabsDraw();renderList();toast('Папка «'+n+'» создана')});return}
+  FOLDER=b.dataset.ft;ftabsDraw();renderList()});
  el.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-ft]');if(!b||b.dataset.ft==='all')return;e.preventDefault();menu(b.dataset.ft)});
  el.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ft]');if(!b||b.dataset.ft==='all'||e.pointerType==='mouse')return;tm=setTimeout(()=>{navigator.vibrate&&navigator.vibrate(10);menu(b.dataset.ft)},500)});
  ['pointerup','pointercancel','pointerleave'].forEach(k=>el.addEventListener(k,()=>clearTimeout(tm)));el.addEventListener('scroll',()=>clearTimeout(tm),{passive:true})})();
