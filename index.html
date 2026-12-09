@@ -533,6 +533,29 @@ html[data-theme=light] .ptags.pin span:not(.ptm){background:#e9e9ee;color:#000}h
 .spec .mbub .mwhy{margin:0 0 7px;color:#e6e1ff}
 html[data-theme=light] .mbub{background:rgba(124,92,240,.10);border-color:rgba(124,92,240,.28)}
 html[data-theme=light] .spec .mbub .mwhy{color:#2b2350}html[data-theme=light] .mbub .mwho{color:#6a47e8}
+.cvo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cvo>button{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:8px;border-radius:14px;background:rgba(118,118,128,.16);border:2px solid transparent;text-align:left;transition:border-color .15s,background .15s}
+.cvo>button.sel{border-color:var(--blue);background:rgba(10,132,255,.10)}
+.cvn{display:flex;align-items:center;gap:7px;margin-top:auto;font-size:14px;font-weight:600;padding:0 2px 2px}
+.cvn i{width:18px;height:18px;border-radius:50%;border:2px solid rgba(127,127,127,.55);flex:none;box-sizing:border-box}
+.cvo>button.sel .cvn i{border:5px solid var(--blue)}
+.cvp{display:flex;flex-direction:column;gap:5px;padding:7px;border-radius:10px;background:#1c1c1e;pointer-events:none}
+html[data-theme=light] .cvp{background:#fff}
+.cvm{position:relative;display:flex;gap:2px;aspect-ratio:16/10;border-radius:7px;overflow:hidden}
+.cvm svg{display:block;width:100%;height:100%}
+.cvp.col .big{flex:0 0 58%;min-width:0}.cvp.col .rs{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px;min-width:0}.cvp.col .rs>span{min-height:0;overflow:hidden}
+.cvt{display:flex;gap:3px;align-items:center}
+.cvt b{width:15px;height:8px;border-radius:4px;background:rgba(127,127,127,.4)}.cvt b.g{width:19px;background:#34c759}.cvt .sr{margin-left:auto}
+.cvt.over{position:absolute;top:5px;left:5px}.cvt.over b:not(.g){background:rgba(0,0,0,.5)}
+.cvd{position:absolute;bottom:4px;left:0;right:0;display:flex;justify-content:center;gap:3px}.cvd i{width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.55)}.cvd i.a{background:#fff}
+.cvl{display:flex;align-items:center}.cvl u{height:6px;border-radius:3px;background:rgba(127,127,127,.45);text-decoration:none}.cvl u.pr{height:8px;background:rgba(127,127,127,.7)}
+.sr,.cvt b.sr{width:20px;height:8px;border-radius:4px;background:#a8323e}.cvl .sr{margin-left:auto}
+.thp{display:flex;flex-direction:column;gap:5px;padding:7px;border-radius:10px;aspect-ratio:16/12;box-sizing:border-box;pointer-events:none}
+.thp.dark{background:#000}.thp.light{background:#f2f2f7}
+.thp .h{height:9px;border-radius:4px;margin-bottom:3px}.thp.dark .h{background:#1c1c1e}.thp.light .h{background:#fff}
+.thp .m{height:11px;border-radius:6px;width:58%}.thp .m.s{width:40%}.thp .m.out{align-self:flex-end;background:#7c5cf0}
+.thp.dark .m.in{background:#2c2c2e}.thp.light .m.in{background:#fff}
+.thp .f{margin-top:auto;height:10px;border-radius:5px}.thp.dark .f{background:#1c1c1e}.thp.light .f{background:#fff}
 </style>
 </head>
 <body>
@@ -1904,13 +1927,13 @@ const setPsub=x=>{PSUB=x;try{x?sessionStorage.setItem('marta-psub',x):sessionSto
 function renderProfile0(){const v=$('#vProfile');
  if(PSUB==='ntf'){renderNtf(v);return}
  if(PSUB==='look'){v.innerHTML=`<div class="lhead"><button class="back glass" id="lookBack" aria-label="Назад в профиль"><svg width="11" height="19" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L2 11l9 9"/></svg></button><div class="ltitle">Оформление</div><span style="width:40px"></span></div><div class="pf">
- <h3>Тема</h3><div class="grp"><div class="seg" role="radiogroup" aria-label="Тема">${[['dark','Тёмная'],['light','Светлая']].map(t=>`<button role="radio" aria-checked="${UI.theme===t[0]}" class="${UI.theme===t[0]?'sel':''}" data-theme-set="${t[0]}">${t[1]}</button>`).join('')}</div></div>
- <h3>Квартиры в подборке</h3><div class="grp"><div class="seg" role="radiogroup" aria-label="Вид квартиры в подборке">${[['collage','Коллажный'],['album','Альбомный']].map(t=>`<button role="radio" aria-checked="${(UI.card||'collage')===t[0]}" class="${(UI.card||'collage')===t[0]?'sel':''}" data-card-set="${t[0]}">${t[1]}</button>`).join('')}</div><div class="nwhy" style="padding:8px 2px 2px">${(UI.card||'collage')==='album'?'Фото листаются по одному, совпадение и метрики — поверх фото':'Все фото квартиры сразу, как альбом в Telegram. Совпадение и метрики — под фото'}</div></div>
+ <h3>Тема</h3><div class="grp"><div class="cvo" role="radiogroup" aria-label="Тема">${[['dark','Тёмная'],['light','Светлая']].map(t=>`<button role="radio" aria-checked="${UI.theme===t[0]}" class="${UI.theme===t[0]?'sel':''}" data-theme-set="${t[0]}"><span class="thp ${t[0]}" aria-hidden="true"><b class="h"></b><b class="m in"></b><b class="m out"></b><b class="m in s"></b><b class="f"></b></span><span class="cvn"><i></i>${t[1]}</span></button>`).join('')}</div></div>
  <h3>Цвет сообщений</h3><div class="grp"><div class="pvw"><div class="pb in">Здравствуйте! Квартира ещё свободна?</div><div class="pb out">Да, можно посмотреть завтра 👍</div></div>
   <div class="accs">${Object.entries(ACC).map(([k,a])=>`<button class="acc ${UI.accent===k?'sel':''}" data-acc="${k}" title="${a[0]}" aria-label="${a[0]}" aria-pressed="${UI.accent===k}" style="color:${a[1]};background:linear-gradient(160deg,${a[1]},${a[2]})"></button>`).join('')}</div></div>
  <h3>Обои чата</h3><div class="grp"><div class="walls">${Object.entries(WALL).map(([k,w])=>`<button class="wl ${UI.wall===k?'sel':''}" data-wall="${k}" aria-pressed="${UI.wall===k}" style="background:${w[UI.theme==='light'?2:1]}">${w[0]}</button>`).join('')}
   <button class="wl gal ${UI.wall==='custom'?'sel':''}" data-wall="gallery" ${UI.custom?`style="background:url('${UI.custom}') center/cover;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);justify-content:flex-end;padding-bottom:6px"`:''}>${UI.custom?'Своё фото':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Из галереи'}</button></div>
   <input type="file" id="wallFile" accept="image/*" hidden></div>
+ <h3>Квартиры в подборке</h3><div class="grp"><div class="cvo" role="radiogroup" aria-label="Вид квартиры в подборке">${[['collage','Коллажный'],['album','Альбомный']].map(t=>`<button role="radio" aria-checked="${(UI.card||'collage')===t[0]}" class="${(UI.card||'collage')===t[0]?'sel':''}" data-card-set="${t[0]}">${cardPrev(t[0])}<span class="cvn"><i></i>${t[1]}</span></button>`).join('')}</div><div class="nwhy" style="padding:8px 2px 2px">${(UI.card||'collage')==='album'?'Фото листаются по одному, совпадение и метрики — поверх фото':'Все фото квартиры сразу, как альбом в Telegram. Совпадение и метрики — под фото'}</div></div>
 </div>`;$('#lookBack').onclick=()=>setPsub('');bindLook(v);return}
  v.innerHTML=`<div class="lhead"><span style="width:40px"></span><div class="ltitle">Профиль</div><span style="width:40px"></span></div><div class="pf">
  <div class="top"><div class="pav lg">${SES?esc(iniOf(SES.user.name)):'АГ'}</div><b>${SES?esc(SES.user.name):'Айгуль Галиева'}</b><span>${SES?'@'+esc(SES.user.login)+(SES.user.role==='admin'?', администратор':', риелтор'):'Риелтор, аренда, Казань'}</span></div>
@@ -1976,6 +1999,10 @@ document.addEventListener('click',e=>{if(!e.target.closest('#tokR')||!TOK)return
 setInterval(tokLoad,30000);
 let ACT=Date.now();['pointerdown','keydown','wheel','touchstart'].forEach(k=>addEventListener(k,()=>{ACT=Date.now()},{passive:true}));
 setInterval(()=>{if(SES&&API!=null&&document.visibilityState==='visible'&&Date.now()-ACT<5*60e3)api('/api/ping',{body:{}}).catch(()=>{})},60000);
+// мини-пример карточки в «Оформлении»: как квартира будет выглядеть в подборке
+function cardPrev(k){const r=n=>room(n).replace('width="100%" height="100%"','width="100%" height="100%" aria-hidden="true"'),pills=`<b class="g"></b><b></b><b></b><b></b>`;
+ return k==='album'?`<span class="cvp alb" aria-hidden="true"><span class="cvm">${r(2)}<span class="cvt over">${pills}</span><span class="cvd"><i class="a"></i><i></i><i></i><i></i></span></span><span class="cvl"><u style="width:62%"></u><b class="sr"></b></span><span class="cvl"><u style="width:44%"></u></span><span class="cvl"><u class="pr" style="width:52%"></u></span></span>`
+  :`<span class="cvp col" aria-hidden="true"><span class="cvm"><span class="big">${r(2)}</span><span class="rs"><span>${r(3)}</span><span>${r(4)}</span><span>${r(5)}</span><span>${r(1)}</span></span></span><span class="cvt">${pills}<b class="sr"></b></span><span class="cvl"><u style="width:62%"></u></span><span class="cvl"><u style="width:44%"></u></span><span class="cvl"><u class="pr" style="width:52%"></u></span></span>`}
 function bindLook(v){
  v.onclick=e=>{const t=e.target.closest('[data-theme-set]'),a=e.target.closest('[data-acc]'),w=e.target.closest('[data-wall]'),cd=e.target.closest('[data-card-set]');
   if(cd){UI.card=cd.dataset.cardSet}else if(t){UI.theme=t.dataset.themeSet}else if(a){UI.accent=a.dataset.acc}else if(w){if(w.dataset.wall==='gallery'){$('#wallFile').click();return}UI.wall=w.dataset.wall}else return;
