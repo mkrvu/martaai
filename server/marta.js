@@ -209,9 +209,9 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const WM = { av: 'avito', ci: 'cian', ya: 'yandex', yu: 'youla', ads: 'avito' }, WMN = { avito: 'Авито', cian: 'ЦИАН', yandex: 'Яндекс', youla: 'Юла' };
   const wmOf = (o) => (o && WM[o.src]) || null;
   const wmRes = (id) => { try { return JSON.parse(fs.readFileSync(path.join(PH_DIR, 'wm-' + id + '.json'), 'utf8')); } catch { return null; } };
-  const wmPlatAt = (pl) => { try { return fs.statSync(path.join(PH_DIR, 'wm-' + pl + '.bin')).mtimeMs; } catch { return 0; } };
+  const wmPlatAt = (pl) => { try { return fs.statSync(wm.cachePath(PH_DIR, pl)).mtimeMs; } catch { return 0; } };
   // итог ещё годится: те же фото, и с тех пор площадка не «выучила» знак заново (тогда пробуем непочищенные ещё раз)
-  const wmFresh = (o, r) => { const want = (o.photos || []).slice(0, 30); if (!r || r.files.length !== want.length || want.some((f, i) => r.files[i] !== f)) return false;
+  const wmFresh = (o, r) => { const want = (o.photos || []).slice(0, 30); if (!r || r.v !== wm.WM_V || r.files.length !== want.length || want.some((f, i) => r.files[i] !== f)) return false;
     return r.ok.every((x, i) => x !== 1 || fs.existsSync(path.join(PH_DIR, 'w-' + want[i]))) && (r.ok.every((x) => x === 1) || wmPlatAt(wmOf(o)) <= r.at); };
   const WM_RUN = new Map();
   function wmClean(o) {
@@ -222,12 +222,12 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const want = (o.photos || []).slice(0, 30), bufs = [];
       for (const f of want) bufs.push(await photoBuf(f));
       const have = want.map((f, i) => bufs[i] ? i : -1).filter((i) => i >= 0);
-      let out = have.length ? await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR) : [];
-      if (out && out.error) { console.error('водяной знак:', o.id, out.error); out = await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR); }   // поток упал — ещё раз
+      let out = have.length ? await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR, o.id) : [];
+      if (out && out.error) { console.error('водяной знак:', o.id, out.error); out = await wm.cleanAsync(have.map((i) => bufs[i]), pl, PH_DIR, o.id); }   // поток упал — ещё раз
       if (!out || out.error) throw new Error('очистка фото не удалась' + (out && out.error ? ': ' + out.error : ''));
       const ok = want.map(() => 'фото не загрузилось из CRM');
       have.forEach((i, k) => { const x = out[k]; if (x && x.buf) { const t = path.join(PH_DIR, 'w-' + want[i]); fs.writeFileSync(t + '.tmp', Buffer.from(x.buf), { mode: 0o600 }); fs.renameSync(t + '.tmp', t); ok[i] = 1; } else ok[i] = (x && x.why) || 'не очищено'; });
-      const r = { files: want, ok, at: Date.now(), pl };
+      const r = { files: want, ok, at: Date.now(), pl, v: wm.WM_V };
       fs.writeFileSync(path.join(PH_DIR, 'wm-' + o.id + '.json'), JSON.stringify(r), { mode: 0o600 });
       if (ok.some((x) => x !== 1)) console.log('водяной знак: квартира', o.id, WMN[pl], 'очищено', ok.filter((x) => x === 1).length, 'из', want.length);
       return r;

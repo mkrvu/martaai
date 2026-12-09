@@ -120,7 +120,42 @@ function cleanMask(raw, w, h) {
   return s / 255 / d.length > MAX_MASK_SHARE ? null : d;
 }
 
-function detectGroup(imgs) {
+// ---------- что из найденного — знак площадки ----------
+// Одинаковыми на всех фото квартиры бывают и подписи камеры телефона («Shot on Redmi», «AI Quad Camera»):
+// одним телефоном снята вся квартира. Их не трогаем. Знак площадки отличается тем, что стоит в одном и том же
+// месте на фото РАЗНЫХ квартир, а подпись камеры у каждого хозяина своя (или её нет).
+// 1) левый нижний угол — место подписи камеры, там ничего не стираем;
+// 2) у Авито знак всегда справа внизу — берём только эту зону;
+// 3) у остальных — только то, что нашлось на том же месте ещё хотя бы в 2 других квартирах этой площадки.
+const ZONE = { avito: (c) => c.cx > 0.55 && c.cy > 0.7 };
+const camZone = (c) => c.x1 < 0.5 && c.y0 > 0.78;
+function comps(m, w, h) {
+  const lab = new Int32Array(w * h), out = [], st = [];
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || lab[i]) continue; const id = out.length + 1, pts = []; lab[i] = id; st.push(i);
+    let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    while (st.length) { const p = st.pop(), y = (p / w) | 0, x = p - y * w; pts.push(p); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue; const q = yy * w + xx; if (m[q] && !lab[q]) { lab[q] = id; st.push(q); } } }
+    out.push({ pts, x0: x0 / w, y0: y0 / h, x1: (x1 + 1) / w, y1: (y1 + 1) / h, cx: (x0 + x1 + 1) / 2 / w, cy: (y0 + y1 + 1) / 2 / h, bw: (x1 - x0 + 1) / w, bh: (y1 - y0 + 1) / h });
+  }
+  return out;
+}
+const atlasFile = (dir, pl) => path.join(dir, 'wm' + WM_V + '-' + pl.replace(/[^a-z]/g, '') + '.atlas.json');
+const same = (a, b) => Math.abs(a.cx - b.cx) < 0.03 && Math.abs(a.cy - b.cy) < 0.03 && a.bw / b.bw > 0.6 && a.bw / b.bw < 1.66 && a.bh / b.bh > 0.6 && a.bh / b.bh < 1.66;
+function pickPlatform(m, w, h, platform, dir, key) {
+  const cs = comps(m, w, h).filter((c) => !camZone(c)), zone = ZONE[platform];
+  let atlas = {}; if (dir && key != null) { try { atlas = JSON.parse(fs.readFileSync(atlasFile(dir, platform), 'utf8')); } catch {}
+    atlas[key] = { at: Date.now(), c: cs.map((c) => [+c.cx.toFixed(4), +c.cy.toFixed(4), +c.bw.toFixed(4), +c.bh.toFixed(4)]) };
+    const ks = Object.keys(atlas).sort((a, b) => atlas[b].at - atlas[a].at).slice(0, 60); atlas = Object.fromEntries(ks.map((k) => [k, atlas[k]]));
+    try { fs.writeFileSync(atlasFile(dir, platform), JSON.stringify(atlas), { mode: 0o600 }); } catch {} }
+  const others = Object.entries(atlas).filter(([k]) => k !== String(key)).map(([, v]) => v.c.map(([cx, cy, bw, bh]) => ({ cx, cy, bw, bh })));
+  const keep = cs.filter((c) => zone ? zone(c) : others.filter((o) => o.some((x) => same(c, x))).length >= 2);
+  if (!keep.length) return null;
+  const out = new Uint8Array(w * h); for (const c of keep) for (const p of c.pts) out[p] = 255;
+  return out;
+}
+
+function detectGroup(imgs, platform, dir, key) {
   const { w, h } = imgs[0], s = DETECT_SIDE / Math.max(h, w), dw = Math.round(w * s), dh = Math.round(h * s);
   const stack = imgs.map((im) => edges(resizeArea(gray(im), w, h, dw, dh, 1), dw, dh)), n = stack.length, raw = new Uint8Array(dw * dh), v = new Float32Array(n);
   // контур должен быть почти на всех фото; 20-й перцентиль терпит пару похожих кадров
@@ -130,7 +165,7 @@ function detectGroup(imgs) {
     else { for (let k = 0; k < n; k++) v[k] = stack[k][i]; v.sort(); const r = (n - 1) * 0.2, lo = Math.floor(r); p = v[lo] + (v[Math.min(n - 1, lo + 1)] - v[lo]) * (r - lo); }
     raw[i] = p > EDGE_THR ? 1 : 0;
   }
-  const m = cleanMask(raw, dw, dh);
+  const m0 = cleanMask(raw, dw, dh), m = m0 && pickPlatform(m0, dw, dh, platform, dir, key);
   return m ? { m, w: dw, h: dh } : null;
 }
 function fitNearest(m, sw, sh, dw, dh) {
@@ -196,7 +231,8 @@ function estimateAlpha(imgs, mask) {
 }
 
 // ---------- память о знаке площадки ----------
-const cacheFile = (dir, platform) => path.join(dir, 'wm-' + platform.replace(/[^a-z]/g, '') + '.bin');
+const WM_V = 2;   // 2: надписи камер больше не считаются знаком площадки — старую память не берём
+const cacheFile = (dir, platform) => path.join(dir, 'wm' + WM_V + '-' + platform.replace(/[^a-z]/g, '') + '.bin');
 function saveCache(dir, platform, w, h, mask, alpha, color) {
   const head = Buffer.alloc(16); head.writeUInt32LE(w, 0); head.writeUInt32LE(h, 4); head.writeUInt32LE(color, 8); head.writeUInt32LE(1, 12);
   const f = cacheFile(dir, platform); fs.writeFileSync(f + '.tmp', Buffer.concat([head, Buffer.from(mask), Buffer.from(alpha.buffer, alpha.byteOffset, alpha.byteLength)]), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
@@ -223,18 +259,40 @@ function fitScore(img, alpha) {
   return n1 && n0 ? (s1 / n1) / Math.max(1, s0 / n0) : 0;
 }
 const FIT_MIN = +process.env.WM_FIT_MIN || 2.2;   // на пробах: фото со знаком 4–20, без знака до 1.5
+const RESID_MAX = +process.env.WM_RESID_MAX || 1.6;   // после чистки контур знака должен пропасть (как на фото без знака)
+// прозрачность часто выходит заниженной (JPEG, мало фото) — тогда остаётся бледный контур знака.
+// Подбираем множитель, при котором контур пропадает: пробуем на участке со знаком только вычитание
+function gainFor(imgs, alpha, color) {
+  const { w, h } = imgs[0], b = bbox(alpha.map((v) => v > 0.02 ? 1 : 0), w, h, 8); if (!b) return 1;
+  const cw = b.x1 - b.x0, ch = b.y1 - b.y0, ac = new Float32Array(cw * ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) ac[y * cw + x] = alpha[(y + b.y0) * w + x + b.x0];
+  let best = 1, bs = Infinity;
+  for (const k of [0.9, 1, 1.12, 1.25, 1.4, 1.6, 1.8, 2.05, 2.3]) {
+    let s = 0;
+    for (const im of imgs.slice(0, 4)) {
+      const px = new Uint8Array(cw * ch * 3);
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const a = Math.min(0.95, ac[y * cw + x] * k), d = Math.max(1 - a, 0.05), si = ((y + b.y0) * w + x + b.x0) * 3, di = (y * cw + x) * 3;
+        for (let c = 0; c < 3; c++) px[di + c] = Math.max(0, Math.min(255, Math.round((im.px[si + c] - a * color) / d))); }
+      s += fitScore({ w: cw, h: ch, px }, ac);
+    }
+    if (s < bs - 1e-6) { bs = s; best = k; }
+  }
+  return best;
+}
+const scaleA = (alpha, k) => k === 1 ? alpha : alpha.map((v) => Math.min(0.95, v * k));
 
-function findMasks(imgs, platform, dir) {
+function findMasks(imgs, platform, dir, key) {
   const groups = new Map(), result = imgs.map(() => null), pending = [];
   imgs.forEach((im, i) => { if (!im) return; const k = im.w + 'x' + im.h; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
   for (const idxs of groups.values()) {
-    const g = idxs.map((i) => imgs[i]), d = g.length >= 3 ? detectGroup(g) : null;
+    const g = idxs.map((i) => imgs[i]), d = g.length >= 3 ? detectGroup(g, platform, dir, key) : null;
     if (!d) { pending.push(...idxs); continue; }
     const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, color } = estimateAlpha(g, mask);
     const a = []; for (let i = 0; i < mask.length; i++) if (mask[i]) a.push(alpha[i]);
     if (percentile(a, 90) < MIN_ALPHA_P90) { pending.push(...idxs); continue; }   // «знак» оказался совпадением сюжета
-    if (dir) saveCache(dir, platform, w, h, mask, alpha, color);
-    for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { mask, alpha, color, how: 'found' };   // на этом фото знака нет — не трогаем
+    const al = scaleA(alpha, gainFor(g, alpha, color));
+    if (dir) saveCache(dir, platform, w, h, mask, al, color);
+    for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { mask, alpha: al, color, how: 'found' };   // на этом фото знака нет — не трогаем
   }
   if (pending.length && dir) {   // мало фото такого размера — берём запомненный знак площадки
     const c = loadCache(dir, platform);
@@ -279,20 +337,24 @@ function remove(img, mask, alpha, color) {
 
 // bufs — все фото одной квартиры сразу (знак ищется по совпадению между ними). Вернёт по каждому фото:
 // { buf: очищенный JPEG до 1080 px, how: 'found' | 'cache' } или { buf: null, why } — знак не убран, фото клиенту нельзя
-function cleanPhotos(bufs, platform, dir) {
+function cleanPhotos(bufs, platform, dir, key) {
   const imgs = bufs.map((b) => { try { return decodeImg(Buffer.from(b)); } catch { return null; } });
-  const found = findMasks(imgs, platform, dir);
+  const found = findMasks(imgs, platform, dir, key);
   return imgs.map((im, i) => {
     if (!im) return { buf: null, why: 'не JPEG или битый файл' };
     if (!found[i]) return { buf: null, why: 'знак площадки не найден' };
-    try { return { buf: encodeImg(remove(im, found[i].mask, found[i].alpha, found[i].color)), how: found[i].how }; } catch (e) { return { buf: null, why: e.message }; }
+    try {
+      const out = remove(im, found[i].mask, found[i].alpha, found[i].color), r = fitScore(out, found[i].alpha);
+      if (r >= RESID_MAX) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
+      return { buf: encodeImg(out), how: found[i].how, resid: +r.toFixed(2) };
+    } catch (e) { return { buf: null, why: e.message }; }
   });
 }
 
 // ---------- отдельный поток, по одной квартире за раз ----------
 if (!isMainThread && parentPort && workerData === 'wm') {   // только в своём потоке: wm.js подключает thumb.js
-  parentPort.on('message', ({ id, bufs, platform, dir }) => {
-    let out; try { out = cleanPhotos(bufs, platform, dir); } catch (e) { out = { error: e.message }; }
+  parentPort.on('message', ({ id, bufs, platform, dir, key }) => {
+    let out; try { out = cleanPhotos(bufs, platform, dir, key); } catch (e) { out = { error: e.message }; }
     parentPort.postMessage({ id, out });
   });
 }
@@ -307,9 +369,10 @@ function worker() {
   return wk;
 }
 // вернёт массив как у cleanPhotos или { error }
-function cleanAsync(bufs, platform, dir) {
-  return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, bufs, platform, dir }); });
+function cleanAsync(bufs, platform, dir, key) {
+  return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, bufs, platform, dir, key }); });
 }
 const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform));
+const cachePath = cacheFile;
 
-module.exports = { cleanPhotos, cleanAsync, hasCache, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateAlpha, edges, resizeArea, gray, ellipse } };
+module.exports = { WM_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateAlpha, edges, resizeArea, gray, ellipse } };
