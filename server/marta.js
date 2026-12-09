@@ -245,13 +245,15 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const got = m ? crypto.createHash('sha256').update(m[1]).digest() : null;
     if (!h || !got || !crypto.timingSafeEqual(got, Buffer.from(h, 'hex'))) return send(res, 401, { error: 'Нужен ключ' }, req);
     db.settings.reviewSeenAt = now; save();
+    // ?since=<мс> — все квартиры, очищенные с этого времени (до 300 на площадку), иначе последние 15
+    const since = +new URL(req.url, 'http://x').searchParams.get('since') || 0;
     const b = baseOf(req), plats = {};
     for (const pl of ['avito', 'cian', 'yandex', 'youla']) {
       const all = crm.objects.filter((o) => wmOf(o) === pl && (o.photos || []).length), done = all.map((o) => [o, wmRes(o.id)]).filter(([, r]) => r);
       const why = {}; let n = 0, okN = 0;
       for (const [, r] of done) r.ok.forEach((x) => { n++; if (x === 1) okN++; else why[x] = (why[x] || 0) + 1; });
       plats[pl] = { flats: all.length, checked: done.length, photos: n, cleaned: okN, why, learned: wm.hasCache(PH_DIR, pl), queued: WMQ.length,
-        list: done.sort((x, y) => y[1].at - x[1].at).slice(0, 15).map(([o, r]) => ({ id: o.id, at: r.at, v: r.v, ov: r.ov,
+        list: done.filter(([, r]) => !since || r.at >= since).sort((x, y) => y[1].at - x[1].at).slice(0, since ? 300 : 15).map(([o, r]) => ({ id: o.id, at: r.at, v: r.v, ov: r.ov,
           photos: r.files.map((f, i) => ({ orig: photoUrl(b, f) + '&w=1', clean: r.ok[i] === 1 ? photoUrl(b, 'w-' + f) : null, why: r.ok[i] === 1 ? '' : r.ok[i], resid: r.rs ? r.rs[i] : null, how: r.hw ? r.hw[i] : '' })) })) };
     }
     send(res, 200, { at: now, wmV: wm.WM_V, outV: wm.OUT_V, plats }, req);
@@ -325,12 +327,15 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
     return j.result;
   }
+  // приложение открыто с другого адреса (GitHub Pages): чтобы «Сохранить все фото» и «Переслать» могли скачать фото
+  // в файл, браузеру нужен этот заголовок. Ссылки на фото и так подписаны, входа они не дают
+  const PH_CORS = { 'access-control-allow-origin': '*' };
   async function photo(req, res, f) {
     const url = new URL(req.url, 'http://x');
     if (f.startsWith('w-') || f.startsWith('wb-')) {   // очищенная от знака копия (для проверки в админке и для бота «Антизнак»)
       const file = path.join(PH_DIR, f);
       if (url.searchParams.get('s') !== sign(f) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', ...PH_CORS });
       return fs.createReadStream(file).pipe(res);
     }
     if (!/^(?:[a-f0-9]{32}|kb-\d+-\d+|ad-\d+-\d+)\.jpg$/.test(f) || url.searchParams.get('s') !== sign(f)) { res.writeHead(404); return res.end(); }
@@ -339,7 +344,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (!await photoFile(f)) { res.writeHead(404); return res.end(); }
       // ?w=1 — лёгкая копия для подборки (оригинал уходит клиенту в Telegram)
       const w = url.searchParams.get('w'), t = w ? await thumbFile(f, w === 's') : null;
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', ...PH_CORS });
       fs.createReadStream(t || file).pipe(res);
     } catch (e) { res.writeHead(502); res.end(); }
   }
