@@ -14,7 +14,8 @@ const DETECT_SIDE = 640;                                   // на каком р
 const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
-const OUT_SIDE = 1080, OUT_Q = 86;                         // клиенту всё равно уходит не больше 1080 px
+const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
+const OUT_V = 2;                                           // версия очищенных копий (2: 2560 px, q93) — старые 1080 px пересчитываются, маски знаков остаются
 
 // ---------- картинки: RGB по 3 байта ----------
 function decodeImg(buf) {
@@ -336,7 +337,7 @@ function remove(img, mask, alpha, color) {
 }
 
 // bufs — все фото одной квартиры сразу (знак ищется по совпадению между ними). Вернёт по каждому фото:
-// { buf: очищенный JPEG до 1080 px, how: 'found' | 'cache' } или { buf: null, why } — знак не убран, фото клиенту нельзя
+// { buf: очищенный JPEG до 2560 px, how: 'found' | 'cache' } или { buf: null, why } — знак не убран, фото клиенту нельзя
 function cleanPhotos(bufs, platform, dir, key) {
   const imgs = bufs.map((b) => { try { return decodeImg(Buffer.from(b)); } catch { return null; } });
   const found = findMasks(imgs, platform, dir, key);
@@ -375,4 +376,4 @@ function cleanAsync(bufs, platform, dir, key) {
 const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform));
 const cachePath = cacheFile;
 
-module.exports = { WM_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateAlpha, edges, resizeArea, gray, ellipse } };
+module.exports = { WM_V, OUT_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateAlpha, edges, resizeArea, gray, ellipse } };

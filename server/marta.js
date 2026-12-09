@@ -204,14 +204,14 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   // ---------- водяной знак площадки ----------
   // Фото с Авито, ЦИАН, Яндекса и Юлы клиенту уходят только очищенными от знака (wm.js). Чистим один раз на квартиру,
-  // в фоне, как только она попала в подборку: w-<фото> — очищенная копия до 1080 px, wm-<id>.json — итог по квартире.
+  // в фоне, как только она попала в подборку: w-<фото> — очищенная копия до 2560 px, wm-<id>.json — итог по квартире.
   // Не удалось очистить фото — оно клиенту не уходит; не осталось ни одного — квартира не уходит, очередь идёт дальше
   const WM = { av: 'avito', ci: 'cian', ya: 'yandex', yu: 'youla', ads: 'avito' }, WMN = { avito: 'Авито', cian: 'ЦИАН', yandex: 'Яндекс', youla: 'Юла' };
   const wmOf = (o) => (o && WM[o.src]) || null;
   const wmRes = (id) => { try { return JSON.parse(fs.readFileSync(path.join(PH_DIR, 'wm-' + id + '.json'), 'utf8')); } catch { return null; } };
   const wmPlatAt = (pl) => { try { return fs.statSync(wm.cachePath(PH_DIR, pl)).mtimeMs; } catch { return 0; } };
   // итог ещё годится: те же фото, и с тех пор площадка не «выучила» знак заново (тогда пробуем непочищенные ещё раз)
-  const wmFresh = (o, r) => { const want = (o.photos || []).slice(0, 30); if (!r || r.v !== wm.WM_V || r.files.length !== want.length || want.some((f, i) => r.files[i] !== f)) return false;
+  const wmFresh = (o, r) => { const want = (o.photos || []).slice(0, 30); if (!r || r.v !== wm.WM_V || r.ov !== wm.OUT_V || r.files.length !== want.length || want.some((f, i) => r.files[i] !== f)) return false;
     return r.ok.every((x, i) => x !== 1 || fs.existsSync(path.join(PH_DIR, 'w-' + want[i]))) && (r.ok.every((x) => x === 1) || wmPlatAt(wmOf(o)) <= r.at); };
   const WM_RUN = new Map();
   function wmClean(o) {
@@ -227,7 +227,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (!out || out.error) throw new Error('очистка фото не удалась' + (out && out.error ? ': ' + out.error : ''));
       const ok = want.map(() => 'фото не загрузилось из CRM');
       have.forEach((i, k) => { const x = out[k]; if (x && x.buf) { const t = path.join(PH_DIR, 'w-' + want[i]); fs.writeFileSync(t + '.tmp', Buffer.from(x.buf), { mode: 0o600 }); fs.renameSync(t + '.tmp', t); ok[i] = 1; } else ok[i] = (x && x.why) || 'не очищено'; });
-      const r = { files: want, ok, at: Date.now(), pl, v: wm.WM_V };
+      const r = { files: want, ok, at: Date.now(), pl, v: wm.WM_V, ov: wm.OUT_V };
       fs.writeFileSync(path.join(PH_DIR, 'wm-' + o.id + '.json'), JSON.stringify(r), { mode: 0o600 });
       if (ok.some((x) => x !== 1)) console.log('водяной знак: квартира', o.id, WMN[pl], 'очищено', ok.filter((x) => x === 1).length, 'из', want.length);
       return r;
@@ -542,11 +542,28 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       keep([m]); cur.cap = true; save();
     }
   }
-  // клиенту уходит уменьшенная копия (до 1080 px): Telegram всё равно сжимает фото до 1280 px, а оригиналы из CRM
-  // в 5–15 раз тяжелее — альбом из 10 таких грузился минутами и обрывался. Нет копии — оригинал
+  // клиенту — копия до 2560 px, q90 (h-<имя>): столько Telegram хранит у фото. Раньше уходила 1080 px q78 —
+  // после пережатия Telegram выглядело мыльно. Оригиналы из CRM бывают в 5–15 раз тяжелее (альбом грузился минутами),
+  // поэтому не их; если оригинал и так меньше копии — уходит он
+  const HD_RUN = new Map();
+  function hdFile(f) {
+    const t = path.join(PH_DIR, 'h-' + f);
+    if (fs.existsSync(t)) return Promise.resolve(t);
+    if (fs.existsSync(t + '.none')) return Promise.resolve(null);
+    if (HD_RUN.has(f)) return HD_RUN.get(f);
+    const run = (async () => {
+      const src = await photoFile(f); if (!src) return null;
+      const out = await thumbAsync(fs.readFileSync(src), 2560, 90);
+      if (!out) { fs.writeFileSync(t + '.none', ''); return null; }
+      fs.writeFileSync(t + '.tmp', out, { mode: 0o600 }); fs.renameSync(t + '.tmp', t); return t;
+    })().catch(() => null).finally(() => HD_RUN.delete(f));
+    HD_RUN.set(f, run); return run;
+  }
   async function sendBuf(f) {
     const b = await photoBuf(f); if (!b) return null;
-    try { const t = await thumbFile(f); if (t) { const tb = fs.readFileSync(t); if (tb.length > 1500) return tb; } } catch (e) { /* оригинал */ }
+    try { const t = await hdFile(f); if (t) { const tb = fs.readFileSync(t); if (tb.length > 1500) return tb; } } catch (e) { /* оригинал */ }
+    if (b.length <= 9.5 * 1048576) return b;
+    try { const t = await thumbFile(f); if (t) return fs.readFileSync(t); } catch (e) {}
     return b;
   }
   const wmBuf = (f) => { try { const b = fs.readFileSync(path.join(PH_DIR, 'w-' + f)); return b.length > 1500 ? b : null; } catch { return null; } };   // только очищенная копия, без запасного оригинала
