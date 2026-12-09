@@ -179,6 +179,7 @@ function storeMsg(c, m, out, key) {
   const md = m.voice || m.audio || m.video_note || m.video;
   if (md) { x.f = md.file_id; x.du = md.duration || 0; if (md.width && md.height) { x.w = md.width; x.h = md.height } x.fs = md.file_size || 0; if (m.audio && m.audio.mime_type) x.mt = m.audio.mime_type; }
   if (m.media_group_id) x.g = String(m.media_group_id);
+  if (m.reply_to_message && m.reply_to_message.message_id) x.r = m.reply_to_message.message_id;   // ответ на сообщение — показываем цитату
   c.msgs.push(x);
   if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS);
   c.last = x.d;
@@ -431,7 +432,9 @@ const server = http.createServer(async (req, res) => {
       if (!conn || !conn.is_enabled) return send(res, 400, { error: 'Бот отключён от вашего Telegram. Подключите его снова в настройках Telegram для бизнеса' }, req);
       if (!conn.can_reply) return send(res, 400, { error: 'У бота нет права отвечать. Включите его: Настройки → Telegram для бизнеса → Чат-боты' }, req);
       let m;
-      try { m = await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text }); }
+      // ответ на сообщение клиента: в Telegram придёт как ответ с цитатой (если исходное удалено — просто текстом)
+      const rid = +b.reply, rp = rid && ch.msgs.some((x) => x.id === rid) ? { reply_parameters: { message_id: rid, allow_sending_without_reply: true } } : {};
+      try { m = await tg('sendMessage', { business_connection_id: ch.conn, chat_id: ch.id, text, ...rp }); }
       catch (e) { return send(res, 400, { error: 'Telegram не отправил: ' + e.message }, req); }
       const x = storeMsg(ch, m, true, key); bump(a.user.id); save();
       return send(res, 200, { msg: x }, req);
