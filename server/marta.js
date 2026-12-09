@@ -37,6 +37,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   const sync = { at: crm.at, error: null, busy: false, next: 0 };
   const watchNew = new Set(); let watchAt = Date.now(), watchBusy = false;
   const crmBase = () => String(S.crmUrl || DEF_CRM).trim().replace(/\/+$/, '');
+  const RINFO = new Map();   // «Информация для риелторов»: id → { at, info }, только в памяти, на 10 минут
   async function crmGet(p, raw) {
     const r = await fetch(crmBase() + '/marta-api/v1' + p, { headers: { authorization: 'Bearer ' + S.crmToken }, signal: AbortSignal.timeout(30000) });
     if (r.status === 401) throw new Error('CRM не приняла ключ — скопируйте его заново в CRM: Интеграции и настройки → Марта (мессенджер)');
@@ -724,6 +725,20 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           addr: short(o.addr, 160), district: d.district || '', metro: short(o.metro, 60), lat: o.lat ?? null, lng: o.lng ?? null, src: srcKey(o), t: o.updated || o.created || null, c: o.created || o.updated || null, so: SOBY.has(o.src) ? 1 : 0,
           ph: o.photos && o.photos[0] ? photoUrl(b, o.photos[0]) + '&w=s' : '', n: (o.photos || []).length }; });
         return send(res, 200, { v, items, sent: sentN(a.user.id) }, req), true;
+      }
+      // «Информация для риелторов» (закрытое поле объявления Кейби: контакт риелтора, комиссия, пометки) — только для показа
+      // риелтору в карточке. Запрашиваем у CRM при открытии карточки и нигде не храним: ни в квартире, ни в подборке,
+      // ни в базе. Поэтому в отправку клиенту и в запросы к ИИ оно попасть не может
+      const ri = p.match(/^\/api\/base\/(-?\d+)\/rinfo$/);
+      if (ri && req.method === 'GET') {
+        const id = +ri[1], o = crm.objects.find((x) => x.id === id);
+        if (!o || o.src !== 'kb') return send(res, 200, { info: '' }, req), true;
+        const c = RINFO.get(id);
+        if (c && Date.now() - c.at < 10 * 60e3) return send(res, 200, { info: c.info }, req), true;
+        let info = '';
+        try { const j = await crmGet('/realtor-info/' + id); info = String((j && j.info) || '').slice(0, 4000); } catch (e) { info = ''; }
+        RINFO.set(id, { at: Date.now(), info }); if (RINFO.size > 2000) RINFO.delete(RINFO.keys().next().value);
+        return send(res, 200, { info }, req), true;
       }
       const bo = p.match(/^\/api\/base\/(-?\d+)$/);
       if (bo && req.method === 'GET') {
