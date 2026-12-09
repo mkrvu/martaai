@@ -15,10 +15,53 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 4;                                           // версия очищенных копий (4: модель с тенью + запасная + старая память) — пересчитываются
+const OUT_V = 5;                                           // версия очищенных копий (5: читаем WebP и PNG — ЦИАН) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
+// ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
+// его надо один раз загрузить заранее (webpReady), дальше декодирование синхронное
+let webpDec = null;
+const webpReady = (async () => {
+  try {
+    const dir = path.join(__dirname, 'vendor', 'webp'), { pathToFileURL } = require('url');
+    const { default: factory } = await import(pathToFileURL(path.join(dir, 'webp_dec.mjs')).href);
+    const mod = await WebAssembly.compile(fs.readFileSync(path.join(dir, 'webp_dec.wasm')));
+    const M = await factory({ noInitialRun: true, instantiateWasm: (imp, cb) => { WebAssembly.instantiate(mod, imp).then((i) => cb(i)); return {}; } });
+    webpDec = (b) => M.decode(b);
+  } catch (e) { console.error('водяной знак: WebP недоступен:', e.message); }
+})();
+const isWebp = (b) => b && b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+const isPng = (b) => b && b.length > 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG';
+const isImage = (b) => isJpeg(b) || isWebp(b) || isPng(b);
+function rgbaToRgb(data, w, h) { const px = new Uint8Array(w * h * 3); for (let i = 0, j = 0; i < w * h; i++, j += 3) { px[j] = data[i * 4]; px[j + 1] = data[i * 4 + 1]; px[j + 2] = data[i * 4 + 2]; } return { w, h, px }; }
+// PNG: 8 бит, серый / RGB / палитра / с прозрачностью (прозрачность отбрасываем), без чересстрочности
+function decodePng(buf) {
+  const zlib = require('zlib'); let p = 8, w = 0, h = 0, bd = 0, ct = 0, il = 0, pal = null; const idat = [];
+  while (p + 8 <= buf.length) {
+    const n = buf.readUInt32BE(p), t = buf.toString('latin1', p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + n); p += 12 + n;
+    if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bd = d[8]; ct = d[9]; il = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
+  }
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct];
+  if (!w || !h || bd !== 8 || il || !ch || w * h > 60e6 || (ct === 3 && !pal)) return null;
+  const raw = zlib.inflateSync(Buffer.concat(idat)), st = w * ch, cur = new Uint8Array(st), prev = new Uint8Array(st), px = new Uint8Array(w * h * 3);
+  for (let y = 0, q = 0; y < h; y++) {
+    const f = raw[q++];
+    for (let x = 0; x < st; x++) {
+      const v = raw[q++], a = x >= ch ? cur[x - ch] : 0, b = prev[x], c = x >= ch ? prev[x - ch] : 0;
+      let r = v; if (f === 1) r += a; else if (f === 2) r += b; else if (f === 3) r += (a + b) >> 1; else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); r += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      cur[x] = r & 255;
+    }
+    for (let x = 0; x < w; x++) { const o = (y * w + x) * 3, s = x * ch;
+      if (ct === 3) { const k = cur[s] * 3; px[o] = pal[k]; px[o + 1] = pal[k + 1]; px[o + 2] = pal[k + 2]; }
+      else if (ch <= 2) px[o] = px[o + 1] = px[o + 2] = cur[s];
+      else { px[o] = cur[s]; px[o + 1] = cur[s + 1]; px[o + 2] = cur[s + 2]; } }
+    prev.set(cur);
+  }
+  return { w, h, px };
+}
 function decodeImg(buf) {
+  if (isWebp(buf)) { if (!webpDec) return null; try { const r = webpDec(buf); return r && r.width ? rgbaToRgb(r.data, r.width, r.height) : null; } catch { return null; } }
+  if (isPng(buf)) { try { return decodePng(buf); } catch { return null; } }
   if (!isJpeg(buf)) return null;
   const decode = require('./vendor/jpeg-js/decoder.js');
   let d; try { d = decode(buf, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 60, maxMemoryUsageInMB: 500 }); } catch { return null; }
@@ -376,7 +419,7 @@ function cleanPhotos(bufs, platform, dir, key) {
   const imgs = bufs.map((b) => { try { return decodeImg(Buffer.from(b)); } catch { return null; } });
   const found = findMasks(imgs, platform, dir, key);
   return imgs.map((im, i) => {
-    if (!im) return { buf: null, why: 'не JPEG или битый файл' };
+    if (!im) return { buf: null, why: isImage(Buffer.from(bufs[i])) ? 'фото не прочиталось' : 'не фото (неизвестный формат)' };
     if (!found[i]) return { buf: null, why: 'знак площадки не найден' };
     try {
       const f = found[i];
@@ -390,7 +433,8 @@ function cleanPhotos(bufs, platform, dir, key) {
 
 // ---------- отдельный поток, по одной квартире за раз ----------
 if (!isMainThread && parentPort && workerData === 'wm') {   // только в своём потоке: wm.js подключает thumb.js
-  parentPort.on('message', ({ id, bufs, platform, dir, key }) => {
+  parentPort.on('message', async ({ id, bufs, platform, dir, key }) => {
+    await webpReady;
     let out; try { out = cleanPhotos(bufs, platform, dir, key); } catch (e) { out = { error: e.message }; }
     parentPort.postMessage({ id, out });
   });
@@ -412,4 +456,4 @@ function cleanAsync(bufs, platform, dir, key) {
 const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform)) || fs.existsSync(path.join(dir, 'wm2-' + platform.replace(/[^a-z]/g, '') + '.bin'));
 const cachePath = cacheFile;
 
-module.exports = { WM_V, OUT_V, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
+module.exports = { WM_V, OUT_V, webpReady, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
