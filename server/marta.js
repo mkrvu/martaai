@@ -434,7 +434,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   }
   // подборка удаляется, если с клиентом не переписывались pickTtlH часов (настройка админа, по умолчанию 48; 0 — не удалять)
   const lastTalk = (uid, chat) => { const ch = (db.chats[uid] || {})[chat], pk = (db.picks[uid] || {})[chat]; let t = (pk && pk.at) || 0;
-    for (const x of (ch && ch.msgs) || []) if (x.d) t = Math.max(t, x.d * 1000); return t; };
+    for (const x of (ch && ch.msgs) || []) if (x.d) t = Math.max(t, x.d < 1e12 ? x.d * 1000 : x.d); return t; };   // d в мс (старые записи — в секундах)
   function sweepIdle() {
     const h = S.pickTtlH == null ? 48 : +S.pickTtlH; if (!h) return 0; let n = 0;
     for (const [uid, all] of Object.entries(db.picks || {})) for (const chat of Object.keys(all)) {
