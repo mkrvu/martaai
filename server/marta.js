@@ -484,7 +484,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   db.queues = db.queues || {};
   const queueOf = (uid, chatId) => { const u = db.queues[uid] = db.queues[uid] || {}; return u[chatId] = u[chatId] || { items: [], next: 0 }; };
   // in — сколько мс до следующей отправки: таймер на телефоне считается от его часов (часы сервера и телефона расходятся)
-  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items.map((x) => typeof x === 'object' ? { fw: 1 } : x), next: q.next, in: Math.max(0, (q.next || 0) - Date.now()), sending: q.cur ? (q.cur.id != null ? q.cur.id : 'fw') : null, paused: !!q.paused, error: q.error || null } : { items: [], next: 0, in: 0 }; };
+  const qState = (uid, chatId) => { const q = (db.queues[uid] || {})[chatId]; return q ? { items: q.items.map((x) => typeof x === 'object' ? { fw: 1 } : x), next: q.next, in: Math.max(0, (q.next || 0) - Date.now()), sending: q.cur ? (q.cur.id != null ? q.cur.id : 'fw') : null, paused: !!q.paused, error: q.error || null, ...(isStale((db.chats[uid] || {})[chatId]) ? { stale: 1 } : {}) } : { items: [], next: 0, in: 0 }; };
   const gap = () => (25 + Math.floor(Math.random() * 41)) * 1000;
   // чаты отправляются независимо: пока у одного клиента уходят фото, другие не ждут
   const qBusy = new Set();
@@ -506,10 +506,38 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     }
     bump && bump(uid); save();
   }
+  // ---------- 24 часа без переписки ----------
+  // Telegram даёт боту писать в чат, только если в нём была переписка за последние 24 часа (клиент или сам риелтор
+  // написали в Telegram). Иначе отправка висит и падает — Марта предупреждает в чате клиента, выключает Слежку,
+  // очередь ждёт. Как только в чате появляется сообщение — всё снова работает, Слежка включается обратно.
+  const DAY_MS = +process.env.MARTA_STALE_MS || 24 * 3600e3;
+  const STALE_TXT = 'У этого чата не было сообщений в течение 24 часов. Чтобы продолжить работу с этим клиентом, напишите ему любое сообщение в Telegram, тогда я снова буду видеть чат. Слежку пока отключила.';
+  const actOf = (ch) => ch.act || Math.max(0, ...(ch.msgs || []).filter((x) => !x.o).map((x) => x.d || 0));
+  const isStale = (ch) => !!ch && !!ch.stale;
+  const STALE_ERR = 'В этом чате не было сообщений больше 24 часов — Telegram не даёт боту писать клиенту. Напишите клиенту любое сообщение в Telegram, и отправка заработает';
+  function staleTick() {
+    const now = Date.now();
+    for (const [uid, chats] of Object.entries(db.chats || {})) for (const [cid, ch] of Object.entries(chats)) {
+      const act = actOf(ch); if (!act) continue;
+      const cl = (db.clients[uid] || {})[cid], pk = (db.picks[uid] || {})[cid], ours = !!(cl && (cl.req || cl.watch)) || !!pk;
+      if (!ch.stale && now - act > DAY_MS) {
+        ch.stale = now;
+        if (ours) { const c2 = clientOf(uid, cid); if (c2.watch) { c2.watch = false; c2.staleOff = true; } note(c2, 'stale', STALE_TXT); }
+        bump && bump(+uid || uid); save();
+      } else if (ch.stale && now - act <= DAY_MS) {
+        ch.stale = 0;
+        if (cl && cl.staleOff) { cl.staleOff = false; cl.watch = true; note(cl, 'w', 'В чате снова есть переписка — я снова вижу чат и включила Слежку'); }
+        const q = (db.queues[uid] || {})[cid]; if (q) q.next = Math.min(q.next || 0, now + 5000);
+        bump && bump(+uid || uid); save(); qTick();
+      }
+    }
+  }
+  setInterval(() => { try { staleTick(); } catch (e) { console.error('24 часа:', e.message); } }, 30000).unref();
+  setTimeout(() => { try { staleTick(); } catch (e) { console.error('24 часа:', e.message); } }, 5000).unref();
   async function qTick() {
     for (const [uid, all] of Object.entries(db.queues)) for (const [chatId, q] of Object.entries(all)) {
       const key = uid + ':' + chatId;
-      if (qBusy.has(key) || q.paused || Date.now() < q.next) continue;
+      if (qBusy.has(key) || q.paused || Date.now() < q.next || isStale((db.chats[uid] || {})[chatId])) continue;
       if (!q.cur) { if (!q.items.length) continue; const it = q.items.shift(); q.cur = typeof it === 'object' ? { fw: it.fw, id: null, tries: 0 } : { id: it, tries: 0 }; save(); }
       qBusy.add(key);
       qOne(uid, chatId, q).catch((e) => console.error('очередь квартир:', e.message)).finally(() => qBusy.delete(key));
@@ -715,6 +743,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const ch = (db.chats[a.user.id] || {})[t], conn = ch && db.connections[ch.conn];
           if (!ch) continue;
           if (!conn || !conn.is_enabled || !conn.can_reply) { skip.push(ch.name + ': бот не может отвечать'); continue; }
+          if (isStale(ch)) { skip.push(ch.name + ': не было переписки 24 часа — напишите клиенту в Telegram'); continue; }
           if (was.has(t)) { skip.push(ch.name + ': уже отправлена'); continue; }
           const q = queueOf(a.user.id, t);
           if (q.items.includes(id) || (q.cur && q.cur.id === id)) { skip.push(ch.name + ': уже в очереди'); continue; }
@@ -828,6 +857,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         // «Отправить все»: избранные в очередь — в том порядке, в каком их добавляли
         const ch = (db.chats[a.user.id] || {})[pf[1]], conn = ch && db.connections[ch.conn];
         if (!ch) return send(res, 404, { error: 'Чат не найден' }, req), true;
+        if (isStale(ch)) return send(res, 400, { error: STALE_ERR }, req), true;
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
         const q = queueOf(a.user.id, pf[1]), has = new Set(crm.objects.map((o) => o.id));
         const ids = Object.entries(dec).filter(([, v]) => v.s === 'fav').sort((x, y) => x[1].at - y[1].at).map(([k]) => +k).filter((id) => has.has(id) && !sent.includes(id));
@@ -860,6 +890,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           const ch = (db.chats[a.user.id] || {})[t], conn = ch && db.connections[ch.conn];
           if (!ch || t === fm[1]) continue;
           if (!conn || !conn.is_enabled || !conn.can_reply) { skip.push(ch.name + ': бот не может отвечать'); continue; }
+          if (isStale(ch)) { skip.push(ch.name + ': не было переписки 24 часа — напишите клиенту в Telegram'); continue; }
           const q = queueOf(a.user.id, t), pk = (db.picks[a.user.id] || {})[t];
           if (flat) {
             if (pk && pk.sent.includes(lid)) { skip.push(ch.name + ': уже отправлена'); continue; }
@@ -883,6 +914,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
           save(); qTick(); return send(res, 200, { queue: qState(a.user.id, sm[1]), dec: (pq && pq.dec) || {} }, req), true;
         }
         const conn = db.connections[ch.conn];
+        if (sm[2] === 'listing' && isStale(ch)) return send(res, 400, { error: STALE_ERR }, req), true;
         if (!conn || !conn.is_enabled || !conn.can_reply) return send(res, 400, { error: 'Бот не может отвечать от вашего имени. Проверьте: Настройки Telegram → Telegram для бизнеса → Чат-боты' }, req), true;
         const id = +b.id;
         if (!crm.objects.some((x) => x.id === id)) return send(res, 404, { error: 'Квартиры уже нет в базе CRM' }, req), true;

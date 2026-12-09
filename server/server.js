@@ -192,6 +192,8 @@ function onUpdate(u) {
     if (bm.chat && bm.chat.type === 'private') {
       const out = !!(bm.from && bm.from.id === c.user_id);
       const ch = chatOf(c.user_id, bm.chat, c.id), x = storeMsg(ch, bm, out);
+      // переписка в Telegram (клиент или сам риелтор, не наш бот) — бот снова может писать в этот чат 24 часа
+      if (!u.edited_business_message && !bm.sender_business_bot) ch.act = Math.max(ch.act || 0, (bm.date || 0) * 1000 || Date.now());
       if (x && u.edited_business_message) x.e = 1;
       bump(c.user_id);
       if (!out && !u.edited_business_message && x) {
@@ -350,7 +352,7 @@ const server = http.createServer(async (req, res) => {
       const chats = chatsFor(a.user.id).map(c => {
         const msgs = c.msgs.slice(-200).map(x => x.f && MARTA ? { ...x, f: undefined, u: MARTA.mediaPath(a.user.id, c.id, x.id, x.k, x.mt) } : x);
         const h = crypto.createHash('sha1').update(JSON.stringify(msgs)).digest('base64').slice(0, 16); hs.set(String(c.id), h);
-        return { id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null, ava: MARTA ? MARTA.avatarPath(a.user.id, c.id) : null,
+        return { id: c.id, name: c.name, username: c.username, unread: c.unread || 0, last: c.last || 0, stale: !!c.stale, pk: MARTA ? MARTA.pickInfo(a.user.id, c.id) : null, ava: MARTA ? MARTA.avatarPath(a.user.id, c.id) : null,
           ...(delta && prev.h.get(String(c.id)) === h ? { keep: 1 } : { msgs }) };
       });
       CSENT.delete(a.token); CSENT.set(a.token, { v, h: hs }); if (CSENT.size > 3000) CSENT.delete(CSENT.keys().next().value);

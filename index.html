@@ -836,6 +836,7 @@ $('#pane').addEventListener('click',async e=>{
  if(a==='rej')rejectSheet(c,m.m.id,m.incog?m:null,()=>removeMsg(c.id,m));
  if(a==='all')m.incog?resultsPanel(c,m):resultsPanel(c);
  if(a==='wOn'){m.done=true;upd(c.id,m);realWatchSet(c,true);return}
+ if(a==='tgOpen'){tgOpen(c);return}
  if(a==='pOpen'){realResults(c,c.lastMatch);return}
  if(a==='pRe'){if(m.done)return;if(c.busy){toast('Марта уже подбирает квартиры');return}m.done=true;m.html+='<br><br><b>Пересобираю подборку</b>';upd(c.id,m);realSearch(c,c.reqText,false,false,{asked:true,reset:true});return}
  if(a==='pAdd'||a==='pNew'){if(m.done)return;m.done=true;m.html+=`<br><br><b>${a==='pNew'?'Делаю подборку заново':'Добавляю новые к нынешним'}</b>`;upd(c.id,m);realSearch(c,m.pq,false,false,{asked:true,reset:a==='pNew'});return}
@@ -860,10 +861,13 @@ setInterval(qTick,1000);
 // очередь с сервера: in — мс до следующей отправки, считаем от часов телефона (часы сервера и телефона расходятся)
 function setQ(c,q){if(!q)return;q._at=Date.now();c.q=q}
 const qLeft=Q=>Math.max(0,Math.ceil(((Q.in!=null?Q.in:(Q.next||0)-Date.now())-(Q.in!=null?Date.now()-(Q._at||Date.now()):0))/1000));
+// диалог с клиентом в Telegram: по нику — t.me, без ника — ссылка на пользователя (открывает приложение Telegram)
+function tgOpen(c){const u=c.un?'https://t.me/'+encodeURIComponent(c.un):'tg://user?id='+c.tid;if(c.un)window.open(u,'_blank','noopener');else location.href=u}
 function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c.real?(c.q||{items:[]}):c;const qn=c&&c.real?Q.items.length+(Q.sending?1:0):(c&&c.queue||[]).length;if(!c||!qn){el.innerHTML='';return}
  const sec=c.real?(Q.sending?0:qLeft(Q)):Math.max(0,Math.ceil((c.qNext-Date.now())/1000)),n=qn;
  if(c.real&&Q.paused){const ph=`<div class="qbar err"><span class="qi">⚠️</span><div class="qt" data-q="open" role="button" tabindex="0" title="${esc(Q.error||'')}">Отправка остановлена: квартира дошла не целиком</div><button data-q="retry" title="Дослать недостающее и продолжить">Дослать</button><button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button></div>`;if(el.dataset.p!=='1'||!el.firstChild){el.innerHTML=ph;el.dataset.p='1'}return}
- if(el.dataset.p==='1'){el.innerHTML='';el.dataset.p=''}
+ if(c.real&&Q.stale&&!Q.sending){const ph=`<div class="qbar err"><span class="qi">⏸</span><div class="qt" data-q="open" role="button" tabindex="0">Очередь ждёт: в чате не было сообщений 24 часа</div><button data-q="tg" title="Написать клиенту в Telegram">Написать</button></div>`;if(el.dataset.p!=='s'||!el.firstChild){el.innerHTML=ph;el.dataset.p='s'}return}
+ if(el.dataset.p==='1'||el.dataset.p==='s'){el.innerHTML='';el.dataset.p=''}
  const snd=c.real&&Q.sending,rest=c.real?Q.items.length:n,mode=snd?(rest?'s2':'s1'):'w';
  const txt=snd?(rest?`Отправляю квартиру, в очереди ещё ${rest}`:'Отправляю квартиру клиенту…'):`Очередь ${n}, следующая через ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
  const html=`<div class="qbar"><span class="qi">${snd?'📤':'🕓'}</span><div class="qt" data-q="open" role="button" tabindex="0" title="Показать очередь">${txt}</div>${mode==='w'?'<button data-q="now" title="Отправить следующую сейчас">Сейчас</button>':''}${mode!=='s1'?'<button class="cx" data-q="cancel" aria-label="Отменить очередь" title="Отменить очередь">✕</button>':''}</div>`;
@@ -871,7 +875,7 @@ function qbar(){const el=$('#qbar');if(!el)return;const c=C[openId];const Q=c&&c
  if(!el.firstChild){el.innerHTML=html}else{const q=el.querySelector('.qt');if(q&&q.textContent!==txt)q.textContent=txt}}
 $('#pane').addEventListener('click',e=>{if(e.target.closest('#hsel')){const c=C[openId];if(c)c.real?realResults(c,c.lastMatch):resultsPanel(c);return}});
 $('#pane').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b||!b.closest('#qbar'))return;const c=C[openId];if(!c)return;
- if(c.real){const k=b.dataset.q;if(k==='open'){realQueue(c);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{setQ(c,j.queue);if(j.dec)c.dec=j.dec;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
+ if(c.real){const k=b.dataset.q;if(k==='open'){realQueue(c);return}if(k==='tg'){tgOpen(c);return}api('/api/chats/'+c.tid+'/queue',{body:{act:k}}).then(j=>{setQ(c,j.queue);if(j.dec)c.dec=j.dec;$('#qbar').innerHTML='';qbar();if(k==='cancel')toast('Очередь отменена');if(k==='retry')toast('Досылаю и продолжаю очередь')}).catch(er=>toast(er.message));return}
  if(b.dataset.q==='open'){queuePanel(c);return}
  if(b.dataset.q==='now'&&c.queue.length){sendListing(c,qShift(c),true)}
  if(b.dataset.q==='cancel')cancelQueue(c);
@@ -1106,6 +1110,7 @@ function realNotes(c){const ns=(c.client&&c.client.notes)||[];let add=0;
  for(const n of ns){const key='n'+n.at,txt=(n.k==='req'?'Подбор: ':'')+n.text;if(c.msgs.some(m=>m.nk===key))continue;
   if(n.k==='w'){const m=msg({t:'marta',html:esc(n.text),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   if(n.k==='new'){const m=msg({t:'marta',nnew:1,html:`Появились новые квартиры для клиента: <b>${n.n}</b><br>Они уже в подборке`,kb:[{t:'Открыть подборку',a:'pOpen',pr:1}],time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);if(i===c.msgs.length-1){c.pv=pvOf(m);renderList()}add++;continue}
+  if(n.k==='stale'){const m=msg({t:'marta',html:esc(n.text),kb:[{t:'Написать в Telegram',a:'tgOpen',pr:1}],time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   if(n.k==='off'){const m=msg({t:'marta',html:esc(n.text),kb:[{t:'Включить Слежку',a:'wOn',pr:1}],done:!!c.watch||n!==ns.filter(x=>x.k==='off').pop(),time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++;continue}
   const loc=c.msgs.find(m=>m.t==='note'&&!m.nk&&m.text===txt);if(loc){loc.nk=key;continue}
   const m=msg({t:'note',text:txt,time:HM(n.at),ts:n.at,nk:key});let i=c.msgs.findIndex(x=>x.ts&&x.ts>n.at);if(i<0)i=c.msgs.length;c.msgs.splice(i,0,m);add++}
@@ -1535,9 +1540,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&REAL)sync
 function applyChats(list){const GK=Object.keys(GR);
  for(const s of list){const id='t'+s.id;let c=C[id];
   if(!c&&!s.msgs){RV=null;continue}
-  if(!c){c={id,tid:s.id,real:true,name:s.name,ini:iniOf(s.name),c:GK[Math.abs(s.id)%GK.length],status:s.username?'@'+s.username+', Telegram':'Telegram',msgs:toMsgs(s.msgs),sids:new Set(s.msgs.map(x=>x.id))};addChat(c);
+  if(!c){c={id,tid:s.id,real:true,un:s.username||'',stale:!!s.stale,name:s.name,ini:iniOf(s.name),c:GK[Math.abs(s.id)%GK.length],status:s.username?'@'+s.username+', Telegram':'Telegram',msgs:toMsgs(s.msgs),sids:new Set(s.msgs.map(x=>x.id))};addChat(c);
    const last=[...c.msgs].reverse().find(m=>m.t!=='date');if(last){c.pv=pvOf(last);c.time=DAYF(s.last)==='Сегодня'?last.time:DAYF(s.last)}}
-  else{c.name=s.name;if(s.msgs){const have=new Map(c.msgs.filter(m=>m.sid!=null).map(m=>[m.sid,m]));
+  else{c.name=s.name;c.un=s.username||'';c.stale=!!s.stale;if(s.msgs){const have=new Map(c.msgs.filter(m=>m.sid!=null).map(m=>[m.sid,m]));
    for(const x of s.msgs){const m=have.get(x.id);
     if(m){const t=x.u?(x.text||''):txtOf(x);if((x.e||0)!==(m.e||0)){m.e=x.e||0;m.text=null}if(m.text!==t||(isPh(x)&&!m.img)||(x.u&&!isPh(x)&&!m.med)){m.text=t;if(isPh(x)){m.img=API+x.u;m.g=x.g||null}else if(x.u)Object.assign(m,medOf(x));upd(id,m);c.pv=pvOf(c.msgs[c.msgs.length-1])}continue}
     if(x.key){const mk=c.msgs.find(y=>y.key===x.key);if(mk){mk.sid=x.id;mk.st=2;mk.k=x.k||mk.k;mk.ts=x.d;c.sids.add(x.id);upd(id,mk);continue}}
