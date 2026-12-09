@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Марта">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-visual">
 <title>Марта AI</title>
 <style>
 /*
@@ -24,7 +24,7 @@ LAYOUT: two panes from 760px, single pane with slide navigation below.
 html,body{height:100%;background:#000;color:#fff;font:16px/1.3 Inter,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.app{position:fixed;inset:0;display:flex;overflow:hidden}
+.app{position:fixed;inset:0;display:flex;overflow:hidden}.app.kbmv{transition:bottom .3s cubic-bezier(.25,.8,.25,1)}
 /* list */
 .list{width:380px;flex:none;display:flex;flex-direction:column;overflow:hidden;border-right:.5px solid var(--sep);background:#000;position:relative}
 .lhead{position:relative;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 4px;min-height:60px;box-sizing:border-box;flex:none}.lhead .ltitle{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:8px}
@@ -319,7 +319,7 @@ html[data-theme=light] .bbody.bm .leaflet-control-attribution{color:rgba(60,60,6
 .hrow .ph svg{width:100%;height:100%}.hrow.hopen{cursor:pointer;border-radius:12px;transition:background .15s}.hrow.hopen:active{background:rgba(127,127,127,.15)}.hrow.hopen::after{content:"›";color:var(--sub);font-size:24px;line-height:1;padding:0 4px 2px;flex:none}.hrow div{flex:1;min-width:0;font-size:13.5px;display:flex;flex-direction:column}.hrow b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hrow small{color:var(--sub)}
 .clip{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--sub);border-radius:50%}.clip:hover{color:var(--blue)}
 .b.pimg{padding:3px;max-width:min(300px,70%);position:relative}.b.pimg img{display:block;width:100%;border-radius:15px 15px 4px 15px}.b.pimg .t{position:absolute;right:10px;bottom:8px;margin:0;background:rgba(0,0,0,.45);color:#fff;border-radius:9px;padding:1px 6px}
-.inbar{flex:none;display:flex;align-items:flex-end;gap:8px;padding:6px 10px max(12px,calc(env(safe-area-inset-bottom) - 10px));background:linear-gradient(to bottom,rgba(0,0,0,.2),rgba(0,0,0,.6));z-index:2;transition:padding-bottom .2s}
+.inbar{flex:none;display:flex;align-items:flex-end;gap:8px;padding:6px 10px max(12px,calc(env(safe-area-inset-bottom) - 10px));background:linear-gradient(to bottom,rgba(0,0,0,.2),rgba(0,0,0,.6));z-index:2;transition:padding-bottom .3s cubic-bezier(.25,.8,.25,1)}
 /* обои чата плавно уходят в чёрный за полем ввода, как в Telegram (под клавиатурой фон чёрный — шва нет) */
 .inbar::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:36px;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.2))}
 html.kb .inbar{padding-bottom:8px;background:linear-gradient(to bottom,rgba(0,0,0,.2),#000 85%)}
@@ -1854,12 +1854,31 @@ function panSwipe(P){let y0=0,x0=0,t0=0,dy=0,on=false,dead=false;const dim=$('#l
   else{P.style.transition='translate .25s cubic-bezier(.2,.9,.3,1.1)';P.style.translate='0 0';if(dim){dim.style.transition='opacity .25s';dim.style.opacity=''}}};
  P.addEventListener('touchend',end);P.addEventListener('touchcancel',end)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
-/* keep the chat header on screen when the keyboard opens (iOS scrolls the page instead of resizing it) */
-(()=>{const vv=window.visualViewport;if(!vv)return;const app=$('#app');
- const fit=()=>{const ms=$('#msgs'),atBottom=ms&&ms.scrollHeight-ms.scrollTop-ms.clientHeight<40;
-  app.style.height=vv.height+'px';app.style.bottom='auto';app.style.transform=`translateY(${vv.offsetTop}px)`;
-  if(atBottom)ms.scrollTop=ms.scrollHeight};
- vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()})();
+/* клавиатура: страница не пересобирается — #app плавно поджимается снизу (шапка на месте), чат едет вверх вместе с полем ввода.
+   Android (Chrome): VirtualKeyboard API даёт высоту в начале анимации клавиатуры — едем синхронно.
+   iOS: высоту знаем из прошлого раза и начинаем двигаться сразу по фокусу; visualViewport потом уточняет */
+(()=>{const vv=window.visualViewport,app=$('#app'),VK=navigator.virtualKeyboard;if(!vv&&!VK)return;
+ const ED='textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),[contenteditable]';
+ let pad=0,raf=0,until=0,anchor=null;
+ const msgs=()=>{const m=$('#msgs');return m&&m.offsetParent?m:null};
+ const stick=()=>{const m=msgs();if(m&&anchor!=null)m.scrollTop=m.scrollHeight-m.clientHeight-anchor;raf=performance.now()<until?requestAnimationFrame(stick):0};
+ const setPad=(h,instant)=>{h=Math.max(0,Math.round(h));if(h<60)h=0;if(Math.abs(h-pad)<2)return;
+  const m=msgs();anchor=m?Math.max(0,m.scrollHeight-m.clientHeight-m.scrollTop):null;
+  pad=h;app.classList.toggle('kbmv',!instant);app.style.bottom=h+'px';
+  if(h>0)try{localStorage.setItem('marta-kbh',h)}catch(e){}
+  until=performance.now()+(instant?0:360);if(!raf)raf=requestAnimationFrame(stick)};
+ if(VK&&'overlaysContent' in VK){VK.overlaysContent=true;
+  VK.addEventListener('geometrychange',e=>setPad(e.target.boundingRect.height))}
+ else if(vv){
+  const fit=()=>{const off=vv.offsetTop;app.style.transform=off?`translateY(${off}px)`:'';
+   setPad(innerHeight-vv.height);
+   if(pad&&off>0&&document.scrollingElement)document.scrollingElement.scrollTop=0};
+  vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);
+  document.addEventListener('focusin',e=>{if(FINE.matches||!e.target.matches||!e.target.matches(ED))return;
+   const k=+localStorage.getItem('marta-kbh')||0;if(!pad&&k&&k<innerHeight*.7)setPad(k)});
+  document.addEventListener('focusout',e=>{if(FINE.matches)return;const r=e.relatedTarget;if(r&&r.matches&&r.matches(ED))return;
+   setPad(0)});
+  fit()}})();
 {const kbT=e=>{const t=e.target;if(!FINE.matches&&t&&t.matches&&t.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable]'))document.documentElement.classList.toggle('kb',e.type==='focusin')};document.addEventListener('focusin',kbT);document.addEventListener('focusout',kbT)}
 document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewport)window.scrollTo(0,0)},50));
 
