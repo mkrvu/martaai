@@ -16,7 +16,10 @@ const LOGIN_TTL = 10 * 60e3;
 const TG_API = process.env.TG_API || 'https://api.telegram.org';
 // карта (Photon) через туннель с зарубежного сервера: relay-georgia.sh с SERVICE=photon пишет в /etc/hosts «127.0.0.1 photon.komoot.io»
 // и открывает туннель на порт 8445 — тогда ищем места через него (сертификат проверяется как обычно)
-if (!process.env.GEO_API) try { if (/^\s*127\.0\.0\.1\s+photon\.komoot\.io\b/m.test(fs.readFileSync('/etc/hosts', 'utf8'))) process.env.GEO_API = 'https://photon.komoot.io:8445/api/'; } catch {}
+// то же для запасного поиска Nominatim (SERVICE=nominatim, порт 8446)
+try { const h = fs.readFileSync('/etc/hosts', 'utf8');
+  if (!process.env.GEO_API && /^\s*127\.0\.0\.1\s+photon\.komoot\.io\b/m.test(h)) process.env.GEO_API = 'https://photon.komoot.io:8445/api/';
+  if (!process.env.NOM_API && /^\s*127\.0\.0\.1\s+nominatim\.openstreetmap\.org\b/m.test(h)) process.env.NOM_API = 'https://nominatim.openstreetmap.org:8446/'; } catch {}
 // OpenAI через свой прокси на зарубежном сервере (ho.ge); можно переопределить переменной OPENAI_API
 const OPENAI_API = (process.env.OPENAI_API || 'https://92-118-150-108.sslip.io').replace(/\/+$/, '').replace(/\/v1$/, '');
 
@@ -24,7 +27,8 @@ const OPENAI_API = (process.env.OPENAI_API || 'https://92-118-150-108.sslip.io')
 function geoHealth() {
   const g = MARTA && MARTA.geoStatus ? MARTA.geoStatus() : null, via = process.env.GEO_API ? (/photon\.komoot\.io:8445/.test(process.env.GEO_API) ? 'туннель' : 'свой адрес') : 'напрямую';
   if (!g) return via;
-  return via + (g.lastOkAt && (!g.lastErrAt || g.lastOkAt > g.lastErrAt) ? ', работает' : g.lastErrAt ? ', не отвечает: ' + g.lastErr : ', ещё не искала');
+  const n = g.nominatim || {}, nv = process.env.NOM_API ? 'туннель' : 'напрямую';
+  return 'Photon ' + via + (g.photonSkip ? ', не отвечает — ищу через Nominatim (' + nv + ')' + (n.lastOkAt ? ', работает' : n.lastErr ? ', тоже не отвечает: ' + n.lastErr : '') : g.lastOkAt && (!g.lastErrAt || g.lastOkAt > g.lastErrAt) ? ', работает' : g.lastErrAt ? ', не отвечает: ' + g.lastErr : ', ещё не искала');
 }
 
 /* ---------- хранилище ---------- */
@@ -296,8 +300,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   // короткие адреса скриптов туннеля, чтобы набрать руками: curl -L <домен>/o | bash
-  if (p === '/o' || p === '/t' || p === '/p') {
-    const sh = fs.readFileSync(path.join(__dirname, 'relay-georgia.sh'), 'utf8').replace('set -e\n', `set -e\nSERVICE=\${SERVICE:-${p === '/o' ? 'openai' : p === '/p' ? 'photon' : 'telegram'}}\n`);
+  if (p === '/o' || p === '/t' || p === '/p' || p === '/n') {
+    const sh = fs.readFileSync(path.join(__dirname, 'relay-georgia.sh'), 'utf8').replace('set -e\n', `set -e\nSERVICE=\${SERVICE:-${p === '/o' ? 'openai' : p === '/p' ? 'photon' : p === '/n' ? 'nominatim' : 'telegram'}}\n`);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     return res.end(sh);
   }

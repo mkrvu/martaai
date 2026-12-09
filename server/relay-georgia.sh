@@ -3,11 +3,13 @@
 # Telegram: curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/relay-georgia.sh | bash
 # OpenAI:   curl -fsSL https://raw.githubusercontent.com/mkrvu/martaai/main/server/relay-georgia.sh | SERVICE=openai bash
 # Карта (Photon, поиск улиц, ЖК, ТЦ в подборе): curl -L <домен Марты>/p | bash — Марта перезапустится и сама подхватит туннель
+# Запасной поиск по карте (Nominatim, когда Photon не отвечает): curl -L <домен Марты>/n | bash
 set -e
 MARTA=${MARTA:-root@31.130.133.72}
 case "${SERVICE:-telegram}" in
   openai) HOST=api.openai.com; LPORT=8444; NAME=marta-tunnel-openai ;;
   photon) HOST=photon.komoot.io; LPORT=8445; NAME=marta-tunnel-photon ;;
+  nominatim) HOST=nominatim.openstreetmap.org; LPORT=8446; NAME=marta-tunnel-nominatim ;;
   *)      HOST=api.telegram.org; LPORT=8443; NAME=marta-tunnel ;;
 esac
 KEY=/root/.ssh/$NAME
@@ -19,7 +21,7 @@ echo "restrict,port-forwarding,permitlisten=\"127.0.0.1:$LPORT\" $(cat $KEY.pub)
   mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
   grep -q " '$HOST'\$" /etc/hosts || echo "127.0.0.1 '$HOST'" >> /etc/hosts
   if [ '$HOST' = api.telegram.org ]; then systemctl disable --now marta-relay 2>/dev/null; grep -q "^MODE=" /etc/marta.relay 2>/dev/null || echo MODE=reverse >> /etc/marta.relay; fi
-  if [ '$HOST' = photon.komoot.io ]; then systemctl restart marta 2>/dev/null; fi; true'
+  if [ '$HOST' = photon.komoot.io ] || [ '$HOST' = nominatim.openstreetmap.org ]; then systemctl restart marta 2>/dev/null; fi; true'
 cat > /etc/systemd/system/$NAME.service <<UNIT
 [Unit]
 Description=$HOST tunnel for Marta ($MARTA)
