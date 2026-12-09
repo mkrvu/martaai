@@ -21,6 +21,12 @@
 
 ## 2. Что сделано (свежее сверху)
 
+**09.12, меню чата (main 5d3b0f5):** chatMenu → для настоящих чатов и Антизнака .cmenu.pkmenu (chatMenuItems/chatAct).
+db.prefs[uid] = { pins, mute, folders:[{id,name,chats}] } (id чатов как в приложении: 't<id>', 'wmb'), GET/POST /api/prefs.
+notify() не шлёт push для чатов из mute. POST /api/chats/:id/delete — удаляет chats/picks/queues/clients по чату.
+Клиент: PREFS/isPin/isMute объявлены рано (рядом со sleep — иначе TDZ в tabBadge), sortOrder() (Марта, закреплённые, по времени),
+вкладки папок #ftabs (класс выбранной .ftsel — .on занят точкой «в сети»), applyChats убирает удалённые чаты (chatGone).
+
 **09.12, бот «Антизнак» (main 676e3d9):** чат C.wmb (wmb:true) только в Марте, добавляется в enterReal, в списке по времени
 (до первого запроса — по localStorage marta-wmb-at). Сервер: db.wmb[uid] (40 последних), /api/wmb GET|POST {flat}|{chat,ids},
 wmbRun: квартира — wmClean (без площадки — оригиналы), фото клиента — tgBuf + перебор знакомых площадок, файлы wb-<uid>-<id>-<n>.jpg
