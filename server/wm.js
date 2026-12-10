@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 5;                                           // версия очищенных копий (5: читаем WebP и PNG — ЦИАН) — пересчитываются
+const OUT_V = 6;                                           // версия очищенных копий (6: у Авито знак ищется и по паре фото одного размера) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 // ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
@@ -359,18 +359,25 @@ function gainFor(imgs, alpha, P) {
 const scaleM = (m, k) => k === 1 ? m : { ...m, alpha: m.alpha.map((v) => Math.min(0.95, v * k)), P: m.P.map((v) => v * k) };
 
 function findMasks(imgs, platform, dir, key) {
-  const groups = new Map(), result = imgs.map(() => null), pending = [];
+  const groups = new Map(), result = imgs.map(() => null), pending = [], pairs = [];
   imgs.forEach((im, i) => { if (!im) return; const k = im.w + 'x' + im.h; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
-  for (const idxs of groups.values()) {
-    const g = idxs.map((i) => imgs[i]), d = g.length >= 3 ? detectGroup(g, platform, dir, key) : null;
-    if (!d) { pending.push(...idxs); continue; }
+  const byGroup = (idxs) => {   // знак по совпадению между фото одного размера; false — не нашёлся
+    const g = idxs.map((i) => imgs[i]), d = detectGroup(g, platform, dir, key);
+    if (!d) return false;
     const { w, h } = g[0], mask = fitNearest(d.m, d.w, d.h, w, h), { alpha, P, alt } = estimateModel(g, mask);
     const a = []; for (let i = 0; i < mask.length; i++) if (mask[i]) a.push(alpha[i]);
-    if (percentile(a, 90) < MIN_ALPHA_P90) { pending.push(...idxs); continue; }   // «знак» оказался совпадением сюжета
+    if (percentile(a, 90) < MIN_ALPHA_P90) return false;   // «знак» оказался совпадением сюжета
     const md = scaleM({ mask, alpha, P }, gainFor(g, alpha, P)), ad = scaleM({ mask, ...alt }, gainFor(g, alt.alpha, alt.P));
     md.alt = { alpha: ad.alpha, P: ad.P };
-    if (dir) saveCache(dir, platform, w, h, mask, md.alpha, md.P);
-    for (const i of idxs) if (fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { ...md, how: 'found' };   // на этом фото знака нет — не трогаем
+    if (dir && g.length >= 3) saveCache(dir, platform, w, h, mask, md.alpha, md.P);   // по 2 фото знак грубее — память площадки им не затираем
+    for (const i of idxs) if (!result[i] && fitScore(imgs[i], alpha) >= FIT_MIN) result[i] = { ...md, how: 'found' };   // на этом фото знака нет — не трогаем
+    return true;
+  };
+  for (const idxs of groups.values()) {
+    // где знак стоит в известном углу (Авито), хватает и 2 фото одного размера (горизонтальные и обрезанные кадры
+    // часто идут парами) — но только если не подошёл запомненный знак: по 2 фото оценка грубее
+    if (idxs.length === 2 && ZONE[platform]) pairs.push(idxs);
+    if (idxs.length < 3 || !byGroup(idxs)) pending.push(...idxs);
   }
   if (pending.length && dir) {   // мало фото такого размера — берём запомненный знак площадки
     const c = loadCache(dir, platform);
@@ -381,6 +388,7 @@ function findMasks(imgs, platform, dir, key) {
       if (fitScore(imgs[i], f.alpha) >= FIT_MIN) result[i] = f;
     }
   }
+  for (const idxs of pairs) if (idxs.some((i) => !result[i])) byGroup(idxs);
   return result;
 }
 
