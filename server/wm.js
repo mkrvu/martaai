@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 6;                                           // версия очищенных копий (6: у Авито знак ищется и по паре фото одного размера) — пересчитываются
+const OUT_V = 7;                                           // версия очищенных копий (7: ЦИАН — каждое фото по образцу логотипа, 6: Авито по паре фото) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 // ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
@@ -358,7 +358,199 @@ function gainFor(imgs, alpha, P) {
 }
 const scaleM = (m, k) => k === 1 ? m : { ...m, alpha: m.alpha.map((v) => Math.min(0.95, v * k)), P: m.P.map((v) => v * k) };
 
+// ---------- ЦИАН: логотип «циан» и строка «ID …» ----------
+// Знак ЦИАН бледный (белый, прозрачность ≈0,12), примерно одного размера, у правого нижнего угла, но на каждом фото
+// сдвинут на десятки пикселей, а на перезалитых фото их бывает два (разного масштаба). Поэтому каждое фото чистим
+// само по себе: ищем логотип по образцу (vendor/cian/logo.json — форма букв, собрана по фото ЦИАН), подгоняем
+// положение с точностью до 1/4 точки, толщину букв и размытие, вычитаем белый слой, края букв дорисовываем
+// (после сжатия там остаётся тонкий контур, вычитанием его не убрать). Номер «ID …» у каждого объявления свой —
+// его тонкие светлые штрихи под логотипом находим «морфологическим открытием» и дорисовываем.
+// Потом проверка: на месте логотипа не должно остаться контура букв, и логотип больше нигде не находится.
+let CIAN;
+function cianTpl() {
+  if (CIAN !== undefined) return CIAN;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'vendor', 'cian', 'logo.json'), 'utf8'));
+    if (j.v !== 2) throw new Error('старый образец');
+    const tb = Buffer.from(j.t, 'base64'), t = new Float32Array(tb.length);
+    for (let i = 0; i < tb.length; i++) t[i] = ((tb[i] << 24) >> 24) / 128;
+    const fb = Buffer.from(j.f, 'base64'), F2 = new Float32Array(fb.length); for (let i = 0; i < fb.length; i++) F2[i] = fb[i] / 1000;
+    const bw = j.fw * 2, bh = j.fh * 2, F = resizeLin(F2, j.fw, j.fh, bw, bh);   // поле на сетке 4× образца
+    const B = {};
+    for (const th of j.ths) {
+      const m = new Uint8Array(bw * bh); for (let i = 0; i < m.length; i++) m[i] = F[i] > th ? 1 : 0;
+      for (const c of comps(m, bw, bh)) if (c.pts.length < 40 * 16) for (const p of c.pts) m[p] = 0;   // крошки шума
+      B[th] = Float32Array.from(m);
+    }
+    CIAN = { ...j, t, bw, bh, B };
+  } catch (e) { console.error('водяной знак: нет образца ЦИАН:', e.message); CIAN = null; }
+  return CIAN;
+}
+function gblur(src, w, h, s) {
+  const r = Math.ceil(s * 4), k = new Float32Array(2 * r + 1); let ks = 0;
+  for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * s * s)); ks += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= ks;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = -r; i <= r; i++) v += src[y * w + refl(x + i, w)] * k[i + r]; tmp[y * w + x] = v; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = -r; i <= r; i++) v += tmp[refl(y + i, h) * w + x] * k[i + r]; out[y * w + x] = v; }
+  return out;
+}
+const hpass = (g, w, h, s = 3) => { const b = gblur(g, w, h, s), o = new Float32Array(g.length); for (let i = 0; i < g.length; i++) o[i] = g[i] - b[i]; return o; };
+function resizeLin(src, sw, sh, dw, dh) {
+  const out = new Float32Array(dw * dh), fx = sw / dw, fy = sh / dh;
+  for (let y = 0; y < dh; y++) { const yf = Math.max(0, Math.min(sh - 1, (y + 0.5) * fy - 0.5)), y0 = Math.floor(yf), y1 = Math.min(sh - 1, y0 + 1), ty = yf - y0;
+    for (let x = 0; x < dw; x++) { const xf = Math.max(0, Math.min(sw - 1, (x + 0.5) * fx - 0.5)), x0 = Math.floor(xf), x1 = Math.min(sw - 1, x0 + 1), tx = xf - x0;
+      out[y * dw + x] = (src[y0 * sw + x0] * (1 - tx) + src[y0 * sw + x1] * tx) * (1 - ty) + (src[y1 * sw + x0] * (1 - tx) + src[y1 * sw + x1] * tx) * ty; } }
+  return out;
+}
+// нормированная корреляция образца t (tw×th, уже с нулевым средним, tn — его норма) с картинкой R (rw) в точке (x, y)
+function ncc(R, rw, x, y, t, tw, th, tn) {
+  let s = 0, s1 = 0, s2 = 0;
+  for (let v = 0; v < th; v++) { const o = (y + v) * rw + x, ot = v * tw; for (let u = 0; u < tw; u++) { const r = R[o + u]; s += r * t[ot + u]; s1 += r; s2 += r * r; } }
+  const n = tw * th, vr = s2 - s1 * s1 / n;
+  return vr > 1e-6 ? s / Math.sqrt(vr) / tn : 0;
+}
+const zeroMean = (t) => { let m = 0; for (const v of t) m += v; m /= t.length; let n = 0; const o = new Float32Array(t.length); for (let i = 0; i < t.length; i++) { o[i] = t[i] - m; n += o[i] * o[i]; } return { t: o, n: Math.sqrt(n) || 1 }; };
+const CIAN_SC = []; for (let k = 0.78; k <= 1.18; k += 0.04) CIAN_SC.push(+k.toFixed(2));
+// где логотип на фото: { ncc, sc, x, y } — левый верхний угол образца в точках фото и масштаб; excl — уже найденные места
+function cianLocate(G, w, h, C, excl = []) {
+  const x0 = Math.floor(w * 0.35), y0 = Math.floor(h * 0.5), rw = w - x0, rh = h - y0;
+  const g = new Float32Array(rw * rh);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) g[y * rw + x] = G[(y + y0) * w + x + x0];
+  const H = hpass(g, rw, rh), qw = Math.max(1, Math.round(rw / 4)), qh = Math.max(1, Math.round(rh / 4)), Q = resizeArea(H, rw, rh, qw, qh, 1);
+  const near = (x, y, d) => excl.some((e) => Math.abs(e.x - x) <= d && Math.abs(e.y - y) <= d);
+  // грубо — в 4 раза меньше, по всем масштабам; 4 лучших места уточняем в полном размере
+  const cand = [];
+  for (const sc of CIAN_SC) {
+    const tw = Math.round(C.tw * sc / 4), th = Math.round(C.th * sc / 4); if (tw < 4 || th < 4 || tw >= qw || th >= qh) continue;
+    const { t, n } = zeroMean(resizeArea(C.t, C.tw, C.th, tw, th, 1));
+    for (let y = 0; y + th <= qh; y++) for (let x = 0; x + tw <= qw; x++) { const v = ncc(Q, qw, x, y, t, tw, th, n); if (v > 0.1) cand.push({ v, sc, x: x * 4, y: y * 4 }); }
+  }
+  cand.sort((a, b) => b.v - a.v);
+  const top = []; for (const c of cand) { if (top.every((o) => Math.abs(o.x - c.x) > 8 || Math.abs(o.y - c.y) > 8 || Math.abs(o.sc - c.sc) > 0.06)) top.push(c); if (top.length >= 6) break; }
+  let best = null; const tcache = new Map();
+  const tpl = (sc) => { if (!tcache.has(sc)) tcache.set(sc, zeroMean(resizeArea(C.t, C.tw, C.th, Math.round(C.tw * sc), Math.round(C.th * sc), 1))); return tcache.get(sc); };
+  const tryAt = (sc, x, y) => { const tw = Math.round(C.tw * sc), th = Math.round(C.th * sc); if (x < 0 || y < 0 || x + tw > rw || y + th > rh || near(x + x0, y + y0, 5)) return;
+    const { t, n } = tpl(sc), v = ncc(H, rw, x, y, t, tw, th, n); if (!best || v > best.ncc) best = { ncc: v, sc, x: x + x0, y: y + y0 }; };
+  for (const c of top) for (let ds = -0.04; ds <= 0.041; ds += 0.02) { const sc = +(c.sc + ds).toFixed(3); for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) tryAt(sc, c.x + dx, c.y + dy); }
+  if (best) { const c = { ...best }; for (let sc = c.sc - 0.02; sc <= c.sc + 0.0201; sc += 0.005) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) tryAt(+sc.toFixed(3), c.x - x0 + dx, c.y - y0 + dy); }
+  return best;
+}
+// форма знака (доля белого 0..1) в рамке фото (rx, ry, rw, rh): образец с левым верхним углом в (x, y), масштаб sc,
+// каждая точка — среднее 4×4 под-точек (как уменьшение с запасом), потом размытие bl
+function cianRender(C, Bv, sc, x, y, rx, ry, rw, rh, bl) {
+  const { bw, bh } = C, a = new Float32Array(rw * rh), U = 4, ox = 4 * (x - rx), oy = 4 * (y - ry);
+  const x1 = Math.min(rw, Math.ceil(x - rx + bw / U * sc) + 1), y1 = Math.min(rh, Math.ceil(y - ry + bh / U * sc) + 1);
+  for (let py = Math.max(0, Math.floor(y - ry) - 1); py < y1; py++) for (let px = Math.max(0, Math.floor(x - rx) - 1); px < x1; px++) {
+    let s = 0;
+    for (let j = 0; j < 4; j++) { const v = (4 * py + j - oy) / sc; if (v < 0 || v > bh - 1) continue; const v0 = Math.floor(v), tv = v - v0, v1 = Math.min(bh - 1, v0 + 1);
+      for (let i = 0; i < 4; i++) { const u = (4 * px + i - ox) / sc; if (u < 0 || u > bw - 1) continue; const u0 = Math.floor(u), tu = u - u0, u1 = Math.min(bw - 1, u0 + 1);
+        s += (Bv[v0 * bw + u0] * (1 - tu) + Bv[v0 * bw + u1] * tu) * (1 - tv) + (Bv[v1 * bw + u0] * (1 - tu) + Bv[v1 * bw + u1] * tu) * tv; } }
+    a[py * rw + px] = s / 16;
+  }
+  return bl > 0 ? gblur(a, rw, rh, bl) : a;
+}
+const cosIn = (a, b, m) => { let s = 0, sa = 0, sb = 0; for (let i = 0; i < m.length; i++) if (m[i]) { s += a[i] * b[i]; sa += a[i] * a[i]; sb += b[i] * b[i]; } return s / Math.sqrt(sa * sb + 1e-9); };
+const sobel = (g, w, h) => { const gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (dx, dy) => g[refl(y + dy, h) * w + refl(x + dx, w)];
+    gx[y * w + x] = p(1, -1) + 2 * p(1, 0) + p(1, 1) - p(-1, -1) - 2 * p(-1, 0) - p(-1, 1); gy[y * w + x] = p(-1, 1) + 2 * p(0, 1) + p(1, 1) - p(-1, -1) - 2 * p(0, -1) - p(1, -1); }
+  return { gx, gy }; };
+// контур букв на месте логотипа: перепад яркости поперёк краёв букв против перепада вдоль них.
+// Без знака ≈0,9–1,4 (95% мест ≤1,37), со знаком 2,3–8, после хорошей чистки 1,05–1,4.
+function cianEdge(g, a, w, h) {
+  const G = sobel(g, w, h), A = sobel(a, w, h), am = new Float32Array(w * h); let mx = 0;
+  for (let i = 0; i < am.length; i++) { am[i] = Math.hypot(A.gx[i], A.gy[i]); if (am[i] > mx) mx = am[i]; }
+  const pr = [], or = [];
+  for (let i = 0; i < am.length; i++) if (am[i] > 0.3 * mx) { pr.push(Math.abs(G.gx[i] * A.gx[i] + G.gy[i] * A.gy[i]) / am[i]); or.push(Math.abs(G.gx[i] * A.gy[i] - G.gy[i] * A.gx[i]) / am[i]); }
+  return median(pr) / (median(or) + 0.5);
+}
+const gray3 = (g) => { const o = new Float32Array(g.length * 3); for (let i = 0; i < g.length; i++) o[i * 3] = o[i * 3 + 1] = o[i * 3 + 2] = g[i]; return o; };
+const grayF = (px, n) => { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * px[i * 3] + 0.587 * px[i * 3 + 1] + 0.114 * px[i * 3 + 2]; return g; };
+// насколько знак ещё светлит основу: медиана (I − фон)/(255 − фон) в середине букв, фон — дорисованный вокруг
+function cianKm(g, a, w, h) {
+  const zm = new Uint8Array(w * h); for (let i = 0; i < zm.length; i++) zm[i] = a[i] > 0.005 ? 255 : 0;
+  const z = dilate(zm, w, h, ellipse(5)), bg = gray3(g); inpaint(bg, w, h, z, 6);
+  const r = []; for (let i = 0; i < a.length; i++) if (a[i] > 0.9) { const b = bg[i * 3]; r.push((g[i] - b) / Math.max(255 - b, 1)); }
+  return median(r);
+}
+const CIAN_FOUND = +process.env.WM_CIAN_FOUND || 0.25;   // логотип найден (на фото без знака — до 0,24)
+const CIAN_E = +process.env.WM_CIAN_E || 1.45;            // контура букв не осталось (без знака 95% мест ≤1,37)
+// одно место знака: подогнать, вычесть, подчистить края и номер. px — Float32 RGB всего фото, меняется на месте
+function cianOne(C, px, G, w, h, L) {
+  const PAD = 6, rx = Math.floor(L.x) - PAD, ry = Math.floor(L.y) - PAD, rw = Math.ceil(C.bw / 4 * L.sc) + 2 * PAD + 2, rh = Math.ceil(C.bh / 4 * L.sc) + 2 * PAD + 2;
+  if (rx < 0 || ry < 0 || rx + rw > w || ry + rh > h) return { why: 'знак у края кадра' };
+  const n = rw * rh, g = new Float32Array(n); for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) g[y * rw + x] = G[(y + ry) * w + x + rx];
+  const bg = gblur(g, rw, rh, 4), hg = hpass(g, rw, rh, 2);
+  const zoneOf = (a) => { const m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = a[i] > 0.01 ? 255 : 0; return dilate(m, rw, rh, ellipse(5)); };
+  const score = (a, m) => { const t = new Float32Array(n); for (let i = 0; i < n; i++) t[i] = a[i] * (255 - bg[i]); return cosIn(hpass(t, rw, rh, 2), hg, m); };
+  // 1) положение и масштаб: шаг 0,5 точки, потом 0,25
+  const B0 = C.B[0.055]; let best = { v: -2 }, m0 = zoneOf(cianRender(C, B0, L.sc, L.x, L.y, rx, ry, rw, rh, 0));
+  const tryP = (sc, x, y) => { const v = score(cianRender(C, B0, sc, x, y, rx, ry, rw, rh, 0), m0); if (v > best.v) best = { v, sc, x, y }; };
+  for (const ds of [-0.01, 0, 0.01]) for (let dy = -1.5; dy <= 1.5; dy += 0.5) for (let dx = -1.5; dx <= 1.5; dx += 0.5) tryP(L.sc + ds, L.x + dx, L.y + dy);
+  { const c = best; for (const ds of [-0.005, 0, 0.005]) for (const dy of [-0.25, 0, 0.25]) for (const dx of [-0.25, 0, 0.25]) tryP(c.sc + ds, c.x + dx, c.y + dy); }
+  // 2) толщина букв и размытие
+  const P = best, mW = zoneOf(cianRender(C, C.B[C.ths[0]], P.sc, P.x, P.y, rx, ry, rw, rh, 0)); let bb = { v: -2 };
+  for (const th of C.ths) for (const bl of [0, 0.3, 0.5, 0.7, 0.9]) { const a = cianRender(C, C.B[th], P.sc, P.x, P.y, rx, ry, rw, rh, bl), v = score(a, mW); if (v > bb.v) bb = { v, th, bl, a }; }
+  const a = bb.a;
+  // 3) сила знака: по середине букв, потом уточняем по остатку
+  let k = cianKm(g, a, rw, rh); if (!(k > 0.03)) return { why: 'знак не подтвердился' };
+  const base = new Float32Array(n * 3); for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) for (let c = 0; c < 3; c++) base[(y * rw + x) * 3 + c] = px[((y + ry) * w + x + rx) * 3 + c];
+  let o = null;
+  for (let it = 0; it < 4; it++) {
+    o = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const al = Math.min(0.5, k * a[i]); for (let c = 0; c < 3; c++) o[i * 3 + c] = Math.max(0, Math.min(255, (base[i * 3 + c] - al * 255) / (1 - al))); }
+    const kr = cianKm(grayF(o, n), a, rw, rh); if (Math.abs(kr) < 0.008) break; k += 0.9 * kr;
+  }
+  // 4) края букв дорисовываем — кроме мест, где рядом резкая граница предмета (там дорисовка мажет)
+  const band = new Uint8Array(n); for (let i = 0; i < n; i++) band[i] = a[i] > 0.04 && a[i] < 0.96 ? 255 : 0;
+  const bandD = dilate(band, rw, rh, [-1, -1, -1, 0, 0, -1, 0, 0]), og = grayF(o, n), S = sobel(og, rw, rh), gm = new Uint8Array(n), near = dilate(bandD, rw, rh, rect3);
+  for (let i = 0; i < n; i++) gm[i] = near[i] ? 0 : Math.min(255, Math.hypot(S.gx[i], S.gy[i]));
+  const loc = dilate(gm, rw, rh, (() => { const r = []; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) r.push(dy, dx); return r; })());
+  for (let i = 0; i < n; i++) if (loc[i] >= 60) bandD[i] = 0;
+  inpaint(o, rw, rh, bandD, 3);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) for (let c = 0; c < 3; c++) px[((y + ry) * w + x + rx) * 3 + c] = o[(y * rw + x) * 3 + c];
+  cianIdClean(C, px, w, h, P);
+  return { P, k, th: bb.th, bl: bb.bl, rx, ry, rw, rh, a: cianRender(C, B0, P.sc, P.x, P.y, rx, ry, rw, rh, 0) };
+}
+// номер под логотипом: тонкие светлые штрихи в полосе «ID …» (открытие кругом шире штриха убирает их из «фона»)
+function cianIdClean(C, px, w, h, P) {
+  const X = (cx) => P.x + (cx - C.ox) * P.sc, Y = (cy) => P.y + (cy - C.oy) * P.sc;
+  const [ix0, iy0, ix1, iy1] = C.id, X0 = Math.max(0, Math.floor(X(ix0))), X1 = Math.min(w, Math.ceil(X(ix1))), Y0 = Math.max(0, Math.floor(Y(iy0))), Y1 = Math.min(h, Math.ceil(Y(iy1)));
+  if (X1 - X0 < 10 || Y1 - Y0 < 5) return;
+  const pad = 8, ax0 = Math.max(X0 - pad, 0), ay0 = Math.max(Y0 - pad, 0), ax1 = Math.min(X1 + pad, w), ay1 = Math.min(Y1 + pad, h), rw = ax1 - ax0, rh = ay1 - ay0, n = rw * rh;
+  const roi = new Float32Array(n * 3), g8 = new Uint8Array(n), g = new Float32Array(n);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const j = ((y + ay0) * w + x + ax0) * 3, i = y * rw + x; for (let c = 0; c < 3; c++) roi[i * 3 + c] = px[j + c]; g[i] = 0.299 * px[j] + 0.587 * px[j + 1] + 0.114 * px[j + 2]; g8[i] = Math.max(0, Math.min(255, Math.round(g[i]))); }
+  const ker = ellipse(Math.round(3.5 * P.sc) * 2 + 1), op = gblur(Float32Array.from(dilate(erode(g8, rw, rh, ker), rw, rh, ker)), rw, rh, 1);
+  let m = new Uint8Array(n);
+  for (let y = Y0 - ay0; y < Y1 - ay0; y++) for (let x = X0 - ax0; x < X1 - ax0; x++) { const i = y * rw + x; if ((g[i] - op[i]) / Math.max(255 - op[i], 25) > 0.05) m[i] = 1; }
+  for (const c of comps(m, rw, rh)) if (c.pts.length < 4) for (const p of c.pts) m[p] = 0;
+  for (let i = 0; i < n; i++) m[i] = m[i] ? 255 : 0;
+  m = dilate(m, rw, rh, rect3);
+  inpaint(roi, rw, rh, m, 3);
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) if (m[y * rw + x]) for (let c = 0; c < 3; c++) px[((y + ay0) * w + x + ax0) * 3 + c] = roi[(y * rw + x) * 3 + c];
+}
+// одно фото ЦИАН: до 3 знаков (перезалитые фото несут и старый знак), потом проверка
+function cianClean(img) {
+  const C = cianTpl(); if (!C) return { why: 'нет образца ЦИАН' };
+  const { w, h } = img, px = Float32Array.from(img.px), found = [];
+  for (let it = 0; it < 3; it++) {
+    const G = grayF(px, w * h), L = cianLocate(G, w, h, C, found);
+    if (!L || L.ncc < CIAN_FOUND) break;
+    const r = cianOne(C, px, G, w, h, L); if (r.why) return { why: r.why };
+    found.push({ x: L.x, y: L.y, r });
+  }
+  if (!found.length) return { why: 'знак площадки не найден' };
+  const G = grayF(px, w * h), e = found.map(({ r }) => { const g = new Float32Array(r.rw * r.rh); for (let y = 0; y < r.rh; y++) for (let x = 0; x < r.rw; x++) g[y * r.rw + x] = G[(y + r.ry) * w + x + r.rx]; return cianEdge(g, r.a, r.rw, r.rh); });
+  const left = Math.max(...e), again = cianLocate(G, w, h, C, found);
+  const info = { resid: +left.toFixed(2), marks: found.length, again: again ? +again.ncc.toFixed(2) : 0 };
+  if (left > CIAN_E) return { why: 'после очистки остался след знака', ...info };
+  if (again && again.ncc >= CIAN_FOUND) return { why: 'на фото ещё один знак ЦИАН', ...info };
+  const out = new Uint8Array(px.length); for (let i = 0; i < px.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(px[i])));
+  return { img: { w, h, px: out }, ...info };
+}
+
 function findMasks(imgs, platform, dir, key) {
+  if (platform === 'cian' && cianTpl()) return imgs.map((im) => im ? { how: 'cian', direct: () => cianClean(im) } : null);
   const groups = new Map(), result = imgs.map(() => null), pending = [], pairs = [];
   imgs.forEach((im, i) => { if (!im) return; const k = im.w + 'x' + im.h; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
   const byGroup = (idxs) => {   // знак по совпадению между фото одного размера; false — не нашёлся
@@ -392,14 +584,14 @@ function findMasks(imgs, platform, dir, key) {
   return result;
 }
 
-function remove(img, mask, alpha, P) {
+function remove(img, mask, alpha, P, edge = 25) {
   const { w, h } = img, out = new Uint8Array(img.px);
   for (let i = 0; i < mask.length; i++) if (mask[i]) unmix(img.px, i * 3, alpha[i], P, i * 3, out, i * 3);
   // на краях букв остаётся тонкий след от сжатия JPEG — подчищаем медианой 5×5
   const a8 = new Uint8Array(w * h); for (let i = 0; i < a8.length; i++) a8[i] = Math.min(255, alpha[i] * 255);
   const dl = dilate(a8, w, h, rect3), er = erode(a8, w, h, rect3), med = new Uint8Array(out), v = new Uint8Array(25);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (dl[i] - er[i] <= 25) continue;
+    const i = y * w + x; if (dl[i] - er[i] <= edge) continue;
     for (let c = 0; c < 3; c++) { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) v[n++] = out[(refl(y + dy, h) * w + refl(x + dx, w)) * 3 + c]; v.sort(); med[i * 3 + c] = v[12]; }
   }
   // почти непрозрачные места и пересветы вычитанием не вернуть — дорисовываем
@@ -430,10 +622,17 @@ function cleanPhotos(bufs, platform, dir, key) {
     if (!im) return { buf: null, why: isImage(Buffer.from(bufs[i])) ? 'фото не прочиталось' : 'не фото (неизвестный формат)' };
     if (!found[i]) return { buf: null, why: 'знак площадки не найден' };
     try {
-      const f = found[i];
-      let out = remove(im, f.mask, f.alpha, f.P), r = fitScore(out, f.alpha), how = f.how;
-      if (r >= RESID_MAX && f.alt) { const o2 = remove(im, f.mask, f.alt.alpha, f.alt.P), r2 = fitScore(o2, f.alt.alpha); if (r2 < r) { out = o2; r = r2; how += '-alt'; } }
-      if (r >= RESID_MAX) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
+      if (found[i].direct) {   // ЦИАН: чистка и проверка по каждому фото отдельно
+        const r = found[i].direct();
+        if (!r.img) return { buf: null, why: r.why, ...(r.resid !== undefined ? { resid: r.resid } : {}) };
+        return { buf: encodeImg(r.img), how: 'cian' + (r.marks > 1 ? '×' + r.marks : ''), resid: r.resid };
+      }
+      const f = found[i].make ? found[i].make() : found[i];
+      if (!f) return { buf: null, why: 'знак площадки не найден' };
+      const ok = (o, rr) => rr < RESID_MAX;   // контура знака не осталось
+      let out = remove(im, f.mask, f.alpha, f.P, f.edge), r = fitScore(out, f.alpha), how = f.how;
+      if (!ok(out, r) && f.alt) { const o2 = remove(im, f.mask, f.alt.alpha, f.alt.P, f.edge), r2 = fitScore(o2, f.alt.alpha); if (ok(o2, r2) || r2 < r) { out = o2; r = r2; how += '-alt'; } }
+      if (!ok(out, r)) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
       return { buf: encodeImg(out), how, resid: +r.toFixed(2) };
     } catch (e) { return { buf: null, why: e.message }; }
   });
@@ -461,7 +660,7 @@ function worker() {
 function cleanAsync(bufs, platform, dir, key) {
   return new Promise((ok) => { const id = ++seq; wait.set(id, ok); worker().postMessage({ id, bufs, platform, dir, key }); });
 }
-const hasCache = (dir, platform) => fs.existsSync(cacheFile(dir, platform)) || fs.existsSync(path.join(dir, 'wm2-' + platform.replace(/[^a-z]/g, '') + '.bin'));
+const hasCache = (dir, platform) => (platform === 'cian' && !!cianTpl()) || fs.existsSync(cacheFile(dir, platform)) || fs.existsSync(path.join(dir, 'wm2-' + platform.replace(/[^a-z]/g, '') + '.bin'));
 const cachePath = cacheFile;
 
-module.exports = { WM_V, OUT_V, webpReady, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
+module.exports = { WM_V, OUT_V, webpReady, cleanPhotos, cleanAsync, hasCache, cachePath, _t: { cianTpl, cianLocate, cianClean, fitScore, loadCache, decodeImg, detectGroup, findMasks, estimateModel, edges, resizeArea, gray, ellipse } };
