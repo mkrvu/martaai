@@ -154,6 +154,29 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   setInterval(() => walkTick().catch((e) => console.error('метро:', e.message)), 60000).unref();
   setTimeout(() => walkTick().catch((e) => console.error('метро:', e.message)), 15000).unref();
 
+  // ---------- новизна: сколько суток назад размещено объявление ----------
+  // Кейби и наши объекты: 100% первые сутки, дальше −20% в сутки, не ниже 20%.
+  // Собственники (Авито, ЦИАН, Яндекс, Юла): 100 / 70 / 45 / 30, с 5-х суток 20%.
+  // В общий процент идёт четвёртой частью; отбор квартир по совпадению от новизны не зависит
+  const FRESH_OWN = [100, 80, 60, 40, 20], FRESH_SOBY = [100, 70, 45, 30, 20];
+  function freshOf(f, now = Date.now()) {
+    const t = Date.parse((f && (f.created || f.updated)) || 0); if (!t) return null;
+    const d = Math.max(0, Math.floor((now - t) / 864e5)), tbl = ['av', 'ci', 'ya', 'yu', 'ads'].includes(f.src) ? FRESH_SOBY : FRESH_OWN;
+    return { pct: tbl[Math.min(d, tbl.length - 1)], d };
+  }
+  const freshWhy = (d) => 'размещено ' + (d === 0 ? 'меньше суток назад' : d === 1 ? 'вчера' : d + ' ' + (d % 10 === 1 && d % 100 !== 11 ? 'день' : d % 10 >= 2 && d % 10 <= 4 && (d % 100 < 10 || d % 100 >= 20) ? 'дня' : 'дней') + ' назад');
+  // подборка для телефона: новизна считается на момент показа, общий процент — среднее четырёх
+  function withFresh(pk) {
+    if (!pk || !pk.res || !pk.res.ok || !Array.isArray(pk.res.items)) return pk;
+    const by = new Map(crm.objects.map((o) => [o.id, o])), now = Date.now();
+    const items = pk.res.items.map((x) => {
+      const o = by.get(x.id), fr = freshOf(o ? { src: o.src || 'crm', created: o.created, updated: o.updated } : x.flat, now); if (!fr) return x;
+      const p = x.parts || {}, three = ['loc', 'comp', 'flat'].every((k) => typeof p[k] === 'number');
+      return { ...x, parts: x.parts ? { ...p, fresh: fr.pct } : null, fresh: fr.pct, whys: { ...(x.whys || {}), fresh: freshWhy(fr.d) },
+        score: three ? Math.round((p.loc + p.comp + p.flat + fr.pct) / 4) : x.score };
+    });
+    return { ...pk, res: { ...pk.res, items } };
+  }
   function card(o, base) {
     const d = o.cd || {};
     return { id: o.id, addr: o.addr, rooms: o.rooms, price: o.price, deposit: o.deposit || 0, ku: !!(o.ku || d.utilIncluded), area: d.totalArea || null, kitchen: d.kitchenArea || null,
@@ -978,7 +1001,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       if (pm && req.method === 'GET') {
         const run = RUN.get(a.user.id + ':' + pm[1]) || null, pk = (db.picks[a.user.id] || {})[pm[1]] || null;
         const cl = (db.clients[a.user.id] || {})[pm[1]] || null;
-        return send(res, 200, { running: run, last: pk, queue: qState(a.user.id, pm[1]), client: cl }, req), true;
+        return send(res, 200, { running: run, last: withFresh(pk), queue: qState(a.user.id, pm[1]), client: cl }, req), true;
       }
       const vm = p.match(/^\/api\/chats\/(-?\d+)\/voice$/);
       if (vm && req.method === 'POST') {
