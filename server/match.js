@@ -109,7 +109,15 @@ const KNOWLEDGE = `БАЗОВЫЕ ЗНАНИЯ О НЕДВИЖИМОСТИ КА�
 - О клиентах: Кл — клиент; СП — семейная пара; МП — молодая пара (не женаты); Бд — без детей; Бж — без животных; ИТР — инженеры.
 - Об объектах: Соб — собственник; Гост — гостинка; к/2к — комната в двухкомнатной квартире; 1к, 2к, Евро2к и т. д. — комнатность; Простая — квартира с простым ремонтом; Дрова — плохой или деревянный (старый) ремонт; Хрущ — хрущёвка; Упак — квартира упакована основной техникой и мебелью, готова к заезду; Ключи — ключи у риелтора, показ можно организовать быстро; Пуля / Пушка / Бомба — квартира с хорошим ремонтом или хорошим соотношением цены и качества; До мая — сдаётся до мая, потом жильцам придётся съехать.
 - О цене: 50ку — 50 тысяч в месяц плюс коммунальные услуги; 50сч — 50 тысяч плюс счётчики (свет, вода); 50вв — «всё включено», только 50 тысяч, коммунальные платит собственник.
-- Акт 10.07 — заселиться можно с 10.07 (смотреть и бронировать иногда можно раньше).`;
+- Акт 10.07 — заселиться можно с 10.07 (смотреть и бронировать иногда можно раньше).
+
+МЕТРО КАЗАНИ — одна линия, станции по порядку: Авиастроительная — Северный вокзал — Яшьлек — Козья слобода — Кремлёвская — Площадь Тукая — Суконная слобода — Аметьево — Горки — Проспект Победы — Дубравная. Между соседними станциями 2–3 минуты. «Отрезок» в запросе («от Козьей слободы до Горок», «по ветке между Яшьлеком и Аметьево») — все станции между названными включительно; квартира у любой из них подходит.
+ПРИГОРОДЫ: Осиново, Усады, Высокая Гора, Куюки, Новая Тура и т. п. — за городом, до центра обычно 30–60 минут. Если клиент их не называл — считай это отдалённостью; если назвал — подходят именно они.
+ВРЕМЯ В ПУТИ: в «совпадениях» CRM пишет приблизительное время на транспорте (автобус или метро — что быстрее) — это оценка по расстоянию и порядку станций, не точный маршрут. Если клиент назвал время («до 30 минут на транспорте»), сравнивай с этой оценкой.
+ДОМ ПО ГОДУ ПОСТРОЙКИ: до 1958 — сталинка, старый фонд; 1958–1975 и до 5 этажей — хрущёвка; 1965–1995 — брежневка, позднесоветский дом; с 1995 — современный дом; с 2005 — новостройка, ЖК. «Не старый фонд», «современный дом» — примерно от 1995; «новостройка», «в ЖК» — от 2005. Год, материал и серия дома — в характеристиках квартиры, если известны; иначе смотри описание.
+
+ТРЕБОВАНИЯ КЛИЕНТА: квартиру из подбора не убирают из-за несоответствия — только снижают баллы. Если клиент пишет «обязательно», «принципиально», «только», «строго», «важно» — несоответствие снижает сильнее. Если по описанию и характеристикам не понять, есть ли нужное, — снижай немного: «неизвестно» мягче, чем «точно нет». Бюджет «край», «максимум», «не дороже», «потолок» — каждый процент сверх бюджета снижает вдвое сильнее.
+СОСТАВ И ОГРАНИЧЕНИЯ СОБСТВЕННИКА: «только семье» — студентам, друзьям, молодой паре без брака сильно снижай (примерно до трети баллов), но не до нуля: собственники иногда соглашаются. «Только девушкам» — парням и смешанным составам так же. «Не студентам» — студентам заметно ниже. Беременность — скоро будет ребёнок: если собственник «без детей», снижай.`;
 
 const KZN = [55.7963, 49.1088];
 const MAX_CAND = 60, BATCH = 30;   // сколько квартир смотрит ИИ за один раз (самые близкие / самые свежие)
@@ -426,14 +434,41 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
   // Штраф за расстояние на 20% больше: каждый снятый балл ×1.2 (100 → 100, 90 → 88, 70 → 64, 50 → 40)
   for (const C of [NEAR, WALK, CENTER, CZONE, JK]) for (const p of C) p[1] = Math.max(0, 1 - (1 - p[1]) * 1.2);
   const CZ_NAMES = ['суконная', 'аметьево', 'горки', 'козья', 'яшьлек'];
+  // Линия метро по порядку — для времени в пути (между соседними станциями ~2,5 мин)
+  const METRO_LINE = ['авиастроит', 'северный', 'яшьлек', 'козья', 'кремлев', 'тукая', 'суконная', 'аметьево', 'горки', 'победы', 'дубравная'];
+  const lineIdx = (n) => { const s = low(n); return METRO_LINE.findIndex((x) => s.includes(x)); };
+  // Приблизительное время на транспорте, мин (бесплатно, без маршрутизатора): автобус — 10 мин ожидание + путь (×1,35 к прямой) на 18 км/ч;
+  // метро — пешком до станций (до 1,5 км с каждой стороны) + 4 мин + 2,5 мин на перегон; берём быстрее. Ближе 0,8 км — пешком, не считаем
+  function transitMin(a, b, stations) {
+    const km = dist(a, b) / 1000;
+    if (km < 0.8) return null;
+    let best = 10 + km * 1.35 / 18 * 60;
+    const near = (p) => (stations || []).map((s2) => ({ i: lineIdx(s2.name), d: dist(p, [s2.lat, s2.lng]) / 1000 })).filter((x) => x.i >= 0 && x.d <= 1.5).sort((x, y) => x.d - y.d)[0];
+    const sa = near(a), sb = near(b);
+    if (sa && sb && sa.i !== sb.i) best = Math.min(best, (sa.d + sb.d) * 1.3 / 5 * 60 + 4 + 2.5 * Math.abs(sa.i - sb.i));
+    return Math.round(best);
+  }
+  // Время на транспорте, которое назвал клиент («до 30 минут на транспорте», «полчаса до работы», «час езды»); пешком — не это (там «пешком»)
+  function tmaxOf(text) {
+    const t = low(text);
+    for (const m of t.matchAll(/(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*мин|(?<![а-я])(полчаса)|(?<![а-я])(час)(?![а-я])/g)) {
+      const ctx = t.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30);
+      if (/пешк|пешей|пешую|ходьб/.test(ctx)) continue;
+      const v = m[3] ? 30 : m[4] ? 60 : +(m[2] || m[1]);
+      if (v >= 5 && v <= 90) return v;
+    }
+    return null;
+  }
+  // Время против названного клиентом: до лимита — 1, на 20% больше — 0,75, в полтора раза — 0,45, вдвое — 0,15
+  const TIME = [[1, 1], [1.2, 0.75], [1.5, 0.45], [2, 0.15], [2.5, 0]];
   const jkCore = (n) => (' ' + low(n) + ' ').replace(/жилой комплекс|[«»"']/g, ' ').replace(/(^|\s)жк(?=\s)/g, ' ').replace(/\s+/g, ' ').trim();
-  function locPlan(places, stations) {
+  function locPlan(places, stations, reqText) {
     const has = (r) => places.some((x) => x.role === r);
     const types = [has('anchor') || has('metro') || has('center') ? 'anchor' : null, has('complex') ? 'complex' : null, has('district') ? 'district' : null].filter(Boolean);
     const top = Math.max(0, ...types.map((t) => CAP[t]));
     const w = Object.fromEntries(types.map((t) => [t, Math.round(CAP[t] * 100 / top)]));
     const cpt = stations.filter((x) => /тукая|кремл/i.test(x.name)), zpt = stations.filter((x) => CZ_NAMES.some((n) => low(x.name).includes(n)));
-    return { types, w, cpt, zpt };
+    return { types, w, cpt, zpt, tmax: reqText ? tmaxOf(reqText) : null };
   }
   // квартира в этом ЖК: название в адресе/описании, дом ЖК или точка внутри ЖК на карте
   function inJk(o, ll, x) {
@@ -461,12 +496,18 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
       if (x.role === 'anchor' && x.street && sameStreet((addrHouse(o.addr) || {}).street || o.addr, x.street)) take(plan.w.anchor, `привязка «${x.name}»: квартира на этой улице`);
       else if (x.role === 'anchor' && x.house && (() => { const h = addrHouse(o.addr); return h && sameStreet(h.street, x.house.core) && sameHouse(h.hn, x.house.hn); })()) take(plan.w.anchor, `привязка «${x.name}»: этот дом`);
       else if (x.role === 'anchor' && x.line && ll) { const d = lineDist(ll, x.line) / 1000; take(plan.w.anchor * curve(x.walk ? WALK : NEAR, d), `привязка «${x.name}»: ${d.toFixed(1)} км до улицы`); }
-      else if (x.role === 'anchor' && !x.aliases && x.ll && ll) { const d = dk(x.ll); take(plan.w.anchor * curve(x.walk ? WALK : NEAR, d), `привязка «${x.name}»: ${d.toFixed(1)} км`); }
+      else if (x.role === 'anchor' && !x.aliases && x.ll && ll) {
+        const d = dk(x.ll), tm = x.walk ? null : transitMin(ll, x.ll, stations);
+        // клиент назвал время в пути — судим по времени, иначе по расстоянию
+        const v = tm && plan.tmax ? curve(TIME, tm / plan.tmax) : curve(x.walk ? WALK : NEAR, d);
+        take(plan.w.anchor * v, `привязка «${x.name}»: ${d.toFixed(1)} км${tm ? `, на транспорте ≈ ${tm} мин${plan.tmax ? ` (клиенту — до ${plan.tmax})` : ''}` : ''}`);
+      }
       if (x.role === 'metro' && ll && x.stations) { const m = x.stations.map((s2) => ({ s: s2, d: dist(ll, [s2.lat, s2.lng]) / 1000 })).sort((a1, b1) => a1.d - b1.d)[0]; if (m) take(plan.w.anchor * curve(x.walk ? WALK : NEAR, m.d), `привязка «метро»: ${m.d.toFixed(1)} км до ${m.s.name}`); }
       else if (x.role === 'metro' && ll && metroKm != null) take(plan.w.anchor * curve(x.walk ? WALK : NEAR, metroKm), `привязка «у метро»: ${metroKm.toFixed(1)} км до метро`);
       if (x.role === 'center' && ll) {
         const dc = Math.min(...plan.cpt.map((p) => dk([p.lat, p.lng]))), dz = Math.min(...plan.zpt.map((p) => dk([p.lat, p.lng])));
-        take(plan.w.anchor * Math.max(curve(CENTER, dc), curve(CZONE, dz)), `привязка «центр»: ${dc.toFixed(1)} км до пл. Тукая${dz < dc ? `, ${dz.toFixed(1)} км до быстрой до центра станции` : ''}`);
+        const tc = plan.cpt.length ? transitMin(ll, [plan.cpt[0].lat, plan.cpt[0].lng], stations) : null;
+        take(plan.w.anchor * Math.max(curve(CENTER, dc), curve(CZONE, dz)), `привязка «центр»: ${dc.toFixed(1)} км до пл. Тукая${tc ? ` (на транспорте ≈ ${tc} мин)` : ''}${dz < dc ? `, ${dz.toFixed(1)} км до быстрой до центра станции` : ''}`);
       }
       if (x.role === 'complex' || (x.role === 'anchor' && x.aliases)) {
         const w = x.role === 'complex' ? plan.w.complex : plan.w.anchor, lbl = x.role === 'complex' ? 'предпочтительный ЖК' : 'привязка';
@@ -494,9 +535,10 @@ module.exports = function createMatcher({ getSettings, getPool, getStations, onU
   const WHO_SYS = `Из запроса клиента на аренду квартиры выпиши, кто будет жить.
 Сокращения: сп — семейная пара; мп — молодая пара; бд — без детей (детей у клиента нет); бж — без животных (животных у клиента нет).
 Составы: одиночка (1 человек); семейная пара (в браке, 2); молодая пара, «парень с девушкой» (2); друзья в разных составах («3 парня», «2 девушки»); с детьми; с животными. Несколько составов бывают вместе: «2 девушки и кот» — 2 человека и кот.
-people — сколько всего человек будет жить (взрослые и дети вместе), если можно понять, иначе null; kids — есть ли дети; kids_n — сколько детей, если сказано, иначе null; pets — есть ли животные; dog — есть ли собака (любая порода, щенок); cat — есть ли кошка или кот; young — молодые ли жильцы: молодая пара, «парень с девушкой», студенты или в запросе указан возраст до 25 лет включительно (семейная пара без указания возраста — не молодые); students — есть ли среди жильцов студенты; age — возраст жильцов, если указан (для нескольких — младший), иначе null; pets_what — какие (кот, собака…), иначе пустая строка; who — коротко по-русски, кто это (например, «семейная пара с ребёнком и котом»).
+people — сколько всего человек будет жить (взрослые и дети вместе), если можно понять, иначе null; kids — есть ли дети; kids_n — сколько детей, если сказано, иначе null; pets — есть ли животные; dog — есть ли собака (любая порода, щенок); cat — есть ли кошка или кот; young — молодые ли жильцы: молодая пара, «парень с девушкой», студенты или в запросе указан возраст до 25 лет включительно (семейная пара без указания возраста — не молодые); students — есть ли среди жильцов студенты; age — возраст жильцов, если указан (для нескольких — младший), иначе null; family — семья: супруги (сп, «муж с женой», «семья») или родитель с детьми; молодая пара без брака, друзья, студенты, одиночка — не семья; pregnant — есть ли беременная («беременна», «ждём ребёнка», «в положении»); gender — пол взрослых жильцов: f — только женщины/девушки, m — только мужчины/парни, mixed — и те и другие (пара), пустая строка — не понять; pets_what — какие (кот, собака…), иначе пустая строка; who — коротко по-русски, кто это (например, «семейная пара с ребёнком и котом»).
 Ничего не выдумывай: если о составе ничего нет — people null, kids false, pets false, who пустая строка.`;
-  const WHO_SCHEMA = { type: 'object', additionalProperties: false, required: ['people', 'kids', 'kids_n', 'pets', 'dog', 'cat', 'pets_what', 'young', 'students', 'age', 'who'], properties: {
+  const WHO_SCHEMA = { type: 'object', additionalProperties: false, required: ['people', 'kids', 'kids_n', 'pets', 'dog', 'cat', 'pets_what', 'young', 'students', 'age', 'family', 'pregnant', 'gender', 'who'], properties: {
+    family: { type: 'boolean' }, pregnant: { type: 'boolean' }, gender: { type: 'string', enum: ['', 'f', 'm', 'mixed'] },
     young: { type: 'boolean' }, students: { type: 'boolean' }, age: { type: ['integer', 'null'] },
     dog: { type: 'boolean' }, cat: { type: 'boolean' },
     people: { type: ['integer', 'null'] }, kids: { type: 'boolean' }, kids_n: { type: ['integer', 'null'] }, pets: { type: 'boolean' }, pets_what: { type: 'string' }, who: { type: 'string' } } };
@@ -508,7 +550,7 @@ people — сколько всего человек будет жить (взр�
     const t = ' ' + low(text) + ' ';
     if (/[^а-я](бд|без детей|без ребенка|детей нет)[^а-я]/.test(t)) { w.kids = false; w.kids_n = null; }
     if (/[^а-я](бж|без животных|без питомцев|животных нет)[^а-я]/.test(t)) { w.pets = false; w.dog = false; w.cat = false; w.pets_what = ''; }
-    return { people: n, kids: !!w.kids, kidsN: w.kids_n != null && w.kids_n > 0 ? w.kids_n | 0 : null, young: !!(w.young || w.students || (w.age != null && w.age > 0 && w.age <= 25)), students: !!w.students, age: w.age != null && w.age > 0 && w.age < 120 ? w.age | 0 : null, pets: !!(w.pets || w.dog || w.cat), dog: !!w.dog, cat: !!w.cat, petsWhat: short(w.pets_what, 60), who: short(w.who, 120) };
+    return { people: n, kids: !!w.kids, kidsN: w.kids_n != null && w.kids_n > 0 ? w.kids_n | 0 : null, young: !!(w.young || w.students || (w.age != null && w.age > 0 && w.age <= 25)), students: !!w.students, family: !!w.family, pregnant: !!w.pregnant, gender: ['f', 'm', 'mixed'].includes(w.gender) ? w.gender : '', age: w.age != null && w.age > 0 && w.age < 120 ? w.age | 0 : null, pets: !!(w.pets || w.dog || w.cat), dog: !!w.dog, cat: !!w.cat, petsWhat: short(w.pets_what, 60), who: short(w.who, 120) };
   }
   // Сколько человек максимум (null — без ограничений; undefined — комнатность не понятна)
   const ROOM_CAP = { 'Комната': 1, 'Гостинка': 1, 'Студия': 2, '1к': 3, 'Евро2к': 3, '2к': 4, 'Евро3к': 4, '3к': 5, 'Евро4к': 6, '4к': 6, '5к': null, '6к+': null, 'Дом': null, 'Таунхаус': null, 'Коттедж': null };
@@ -532,6 +574,9 @@ people — сколько всего человек будет жить (взр�
   // Ограничения собственника по возрасту: «не молодым», «без студентов», «молодёжь не рассматриваем», «старше 30», «от 30 лет»
   const AGE_NO_YOUNG = /(не|без)\s*(молод|студент)|(молод[а-я]*|студент[а-я]*)[^.!?\n]{0,20}(не\s*(рассм|сда|подход|предлаг)|нельзя)/i;
   const AGE_MIN = /старше\s*(\d{2})(?![\d\s]*\d)(?!\s*(000|тыс|р|₽))|от\s*(\d{2})\s*(лет|года)/i;
+  // «Только семье», «только девушкам», «только мужчинам» — ограничения собственника; не убираем, а сильно снижаем (×0,3): иногда договариваются
+  const ONLY = '(только|исключительно|строго|лишь)\\s*(для\\s*)?';
+  const ONLY_FAM = new RegExp(ONLY + '(сем|супруж)'), ONLY_F = new RegExp(ONLY + '(девуш|девочк|женщин|дам)'), ONLY_M = new RegExp(ONLY + '(мужчин|парн|муж(ск|ч))');
   function compScore(o, w) {
     const d = o.cd || {}, am = Array.isArray(d.amen) ? d.amen : [], t = [o.about, o.whom].filter(Boolean).join(' ').toLowerCase().replace(/ё/g, 'е');
     let sc = 100, petCap = 100; const hits = [];   // petCap: животные запрещены — не выше 10, не сказано — не выше 25
@@ -558,8 +603,20 @@ people — сколько всего человек будет жить (взр�
     if (w.young || w.students || w.age) {
       const m = t.match(AGE_MIN), mv = m ? +(m[1] || m[3]) : 0, min = mv >= 18 && mv <= 60 ? mv : null;
       const noYoung = AGE_NO_YOUNG.test(t), stud = /студент/.test(t.match(AGE_NO_YOUNG) ? t.match(AGE_NO_YOUNG)[0] : '');
-      if (noYoung && (w.young || (stud && w.students))) { sc *= 0.7; hits.push(`собственник против ${stud ? 'студентов' : 'молодых'} −30%`); }
+      if (noYoung && stud && w.students) { sc *= 0.4; hits.push('собственник не сдаёт студентам −60%'); }
+      else if (noYoung && w.young) { sc *= 0.7; hits.push(`собственник против ${stud ? 'студентов' : 'молодых'} −30%`); }
       else if (min && ((w.age && w.age < min) || (!w.age && w.young && min > 25))) { sc *= 0.7; hits.push(`собственник сдаёт от ${min} лет −30%`); }
+    }
+    // Ограничения собственника по составу
+    if (w.who || w.people) {
+      if (ONLY_FAM.test(t) && !w.family) { sc *= 0.3; hits.push(`собственник сдаёт только семье, а это ${w.students ? 'студенты' : w.who || 'не семья'} −70%`); }
+      if (ONLY_F.test(t) && (w.gender === 'm' || w.gender === 'mixed')) { sc *= 0.3; hits.push('собственник сдаёт только девушкам −70%'); }
+      if (ONLY_M.test(t) && (w.gender === 'f' || w.gender === 'mixed')) { sc *= 0.3; hits.push('собственник сдаёт только мужчинам −70%'); }
+    }
+    // Беременность: скоро ребёнок — «без детей» у собственника снижает
+    if (w.pregnant && !w.kids) {
+      if (KID_NO.test(t)) { sc *= 0.7; hits.push('скоро ребёнок, а собственник без детей −30%'); }
+      else hits.push('беременность: о детях в квартире не сказано — можно');
     }
     sc = Math.min(sc, petCap);
     return { score: Math.round(sc), hits };
@@ -591,8 +648,12 @@ repair — какой ремонт нужен: any (не сказано), cosmet
 need — что обязательно должно быть, из списка: ${Object.keys(NEED).join(', ')} (furniture — мебель, kitchen — кухонная мебель, fridge — холодильник, washer — стиральная машина, dishwasher — посудомойка, tv — телевизор, conditioner — кондиционер, internet — интернет, bathtub — ванна, shower — душевая кабина). Только то, что клиент назвал. «Упак», «упакованная» — furniture, kitchen, fridge, washer.
 area_min — площадь от, м², если названа, иначе null.
 other — другое важное о квартире (этаж, балкон, парковка), коротко, иначе пустая строка.
+must — что из need, а также house (дом), клиент назвал обязательным: «обязательно», «принципиально», «только с …», «строго», «важно», «без … не рассматриваем»; иначе пустой список.
+budget_hard — true, если бюджет жёсткий: «край», «максимум», «не больше», «не дороже», «строго до», «потолок», «предел»; иначе false.
+house — какой дом нужен: new — новостройка, «в ЖК», «новый дом»; not_old — «не старый фонд», «современный дом», «не советский»; not_khrushchev — «не хрущёвка», «не хрущ»; any — не сказано.
 Ничего не выдумывай.`;
-  const WISH_SCHEMA = { type: 'object', additionalProperties: false, required: ['budget', 'rooms', 'repair', 'need', 'area_min', 'other'], properties: {
+  const WISH_SCHEMA = { type: 'object', additionalProperties: false, required: ['budget', 'rooms', 'repair', 'need', 'area_min', 'other', 'must', 'budget_hard', 'house'], properties: {
+    must: { type: 'array', items: { type: 'string' } }, budget_hard: { type: 'boolean' }, house: { type: 'string', enum: ['any', 'new', 'not_old', 'not_khrushchev'] },
     budget: { type: ['integer', 'null'] }, rooms: { type: 'array', items: { type: 'string' } }, repair: { type: 'string', enum: ['any', 'cosmetic', 'euro', 'design'] },
     need: { type: 'array', items: { type: 'string' } }, area_min: { type: ['integer', 'null'] }, other: { type: 'string' } } };
   async function wishOf(text) {
@@ -600,8 +661,28 @@ other — другое важное о квартире (этаж, балкон,
     if (r.error) return { error: r.error };
     const w = r.out;
     return { budget: w.budget > 1000 && w.budget < 5e6 ? w.budget | 0 : null, rooms: [...new Set((w.rooms || []).filter((x) => ladderOf(x) >= 0))],
-      repair: w.repair || 'any', need: [...new Set((w.need || []).filter((k) => NEED[k]))], areaMin: w.area_min > 5 && w.area_min < 1000 ? w.area_min | 0 : null, other: short(w.other, 120) };
+      repair: w.repair || 'any', need: [...new Set((w.need || []).filter((k) => NEED[k]))], areaMin: w.area_min > 5 && w.area_min < 1000 ? w.area_min | 0 : null, other: short(w.other, 120),
+      must: [...new Set((w.must || []).filter((k) => NEED[k] || k === 'house'))], budgetHard: !!w.budget_hard || HARD_RE.test(low(text)), house: w.house || 'any' };
   }
+  // Бюджет — край: «край», «максимум», «не дороже», «строго до», «потолок»
+  // (ИИ ловит и другие формы; здесь — однозначные слова: «не больше», «не выше» бывают и про этаж или людей)
+  const HARD_RE = /(^|[^а-я])(край|максимум|не\s*дороже|строго\s*до|потолок|предел)([^а-я]|$)/;
+  // Дом квартиры: год постройки и серия (Кейби, ГИС ЖКХ), иначе описание. k: new (с 2005) · modern (1995–2004) · sov (позднесоветский) · khr (хрущёвка) · stalin (до 1958)
+  const MAT = { panel: 'панельный', brick: 'кирпичный', monolith: 'монолитный', block: 'блочный', brick_monolith: 'кирпично-монолитный' };
+  function houseOf(o, t) {
+    const d = o.cd || {}, y = num(d.buildYear), fl = num(d.floors), ser = low(d.houseSeries || '');
+    if (/хрущ|1-447|1-464|1-335|1-468|ii-32|к-7/.test(ser)) return { k: 'khr', why: 'серия ' + d.houseSeries };
+    if (y && y > 1800) return { k: y >= 2005 ? 'new' : y >= 1995 ? 'modern' : y < 1958 ? 'stalin' : y <= 1975 && (!fl || fl <= 5) ? 'khr' : 'sov', why: `дом ${y} г.` };
+    const a = low(o.addr) + ' ' + t;
+    if (/(?<!не\s)хрущ/.test(a)) return { k: 'khr', why: 'в описании — хрущёвка' };
+    if (/сталинк/.test(a)) return { k: 'stalin', why: 'в описании — сталинка' };
+    if (/брежнев/.test(a)) return { k: 'sov', why: 'в описании — брежневка' };
+    if (/новостро|нов(ый|ом) дом|(^|[^а-я])жк([^а-я]|$)|жилой комплекс|дом сдан в 20/.test(a)) return { k: 'new', why: 'в описании — новостройка / ЖК' };
+    if (fl && fl >= 17) return { k: 'modern', why: `${fl} этажей — не старый фонд` };
+    return null;
+  }
+  const HOUSE_OK = { new: ['new'], not_old: ['new', 'modern'], not_khrushchev: ['new', 'modern', 'sov', 'stalin'] };
+  const HOUSE_L = { new: 'новостройка', not_old: 'не старый фонд', not_khrushchev: 'не хрущёвка' }, HOUSE_K = { new: 'новостройка', modern: 'современный дом', sov: 'позднесоветский дом', khr: 'хрущёвка', stalin: 'сталинка' };
   const REP_LVL = { no: 0, cosmetic: 1, euro: 2, design: 3 }, REP_WANT = { cosmetic: 1, euro: 2, design: 3 }, REP_L = ['без ремонта', 'косметический', 'евро', 'дизайнерский'];
   function repairOf(o, t) {
     const d = o.cd || {};
@@ -619,8 +700,9 @@ other — другое важное о квартире (этаж, балкон,
     let sc = 80; const hits = [];   // точное совпадение — 80; дешевле, больше — до 100
     // 1. Цена (35): ±1 балл за 1% от бюджета (дешевле — не больше +15)
     if (budget && o.price) {
-      const pct = (o.price - budget) / budget * 100, dlt = Math.max(-100, Math.min(15, -Math.round(pct)));   // бонус за дешевизну — не больше +15
-      sc += dlt; hits.push(Math.abs(pct) < 0.5 ? 'цена = бюджет' : `цена ${pct > 0 ? 'дороже' : 'дешевле'} бюджета на ${rubs(Math.abs(o.price - budget))} ${dlt >= 0 ? '+' : ''}${dlt}`);
+      // бюджет «край» — дороже бюджета снижает вдвое сильнее
+      const pct = (o.price - budget) / budget * 100, k = w.budgetHard && pct > 0 ? 2 : 1, dlt = Math.max(-100, Math.min(15, -Math.round(pct * k)));   // бонус за дешевизну — не больше +15
+      sc += dlt; hits.push(Math.abs(pct) < 0.5 ? 'цена = бюджет' : `цена ${pct > 0 ? 'дороже' : 'дешевле'} бюджета на ${rubs(Math.abs(o.price - budget))}${k > 1 ? ' (бюджет — край)' : ''} ${dlt >= 0 ? '+' : ''}${dlt}`);
     }
     // 2. Комнатность (28): шаг вниз −20, шаг вверх +20 (не больше +28)
     if (w.rooms.length && ladderOf(o.rooms) >= 0) {
@@ -635,11 +717,24 @@ other — другое важное о квартире (этаж, балкон,
       else if (lv < REP_WANT[w.repair]) { sc -= 20; hits.push(`ремонт ${REP_L[lv]}, а нужен ${REP_L[REP_WANT[w.repair]]}${w.repair === 'euro' ? ' или лучше' : ''} −20`); }
       else hits.push(`ремонт ${REP_L[lv]} — подходит`);
     }
-    // 4. Характеристики (18): нет нужного — −15 за пункт (всего до −45), площадь меньше — до −18
+    // 4. Характеристики (18): точно нет — −15 за пункт, не сказано — −10; обязательное («обязательно», «принципиально») — −30 и −20.
+    // Всего до −45, с обязательными — до −70. Квартиру не убираем: только ниже
+    const must = w.must || [];
     if (w.need.length) {
-      const miss = w.need.filter((k) => { const [key, , yes, no] = NEED[k]; return no.test(t) || !(am.includes(key) || yes.test(t)); });
-      const dlt = -Math.min(45, 15 * miss.length);
-      if (miss.length) { sc += dlt; hits.push('нет: ' + miss.map((k) => NEED[k][1]).join(', ') + ' ' + dlt); } else hits.push('всё нужное есть');
+      const no = [], unk = []; let pen = 0;
+      for (const k of w.need) {
+        const [key, , yes, nre] = NEED[k], m = must.includes(k);
+        if (nre.test(t)) { no.push(k); pen += m ? 30 : 15; } else if (!(am.includes(key) || yes.test(t))) { unk.push(k); pen += m ? 20 : 10; }
+      }
+      const dlt = -Math.min(must.some((k) => NEED[k]) ? 70 : 45, pen), L = (ks) => ks.map((k) => NEED[k][1] + (must.includes(k) ? ' (обязательно)' : '')).join(', ');
+      if (no.length || unk.length) { sc += dlt; hits.push([no.length ? 'нет: ' + L(no) : '', unk.length ? 'не сказано: ' + L(unk) : ''].filter(Boolean).join('; ') + ' ' + dlt); } else hits.push('всё нужное есть');
+    }
+    // 5. Дом: новостройка / не старый фонд / не хрущёвка. Не тот — −15 (обязательно — −30), не понять — −5 (−12)
+    if (HOUSE_OK[w.house]) {
+      const h = houseOf(o, t), m = must.includes('house');
+      if (!h) { const dlt = m ? -12 : -5; sc += dlt; hits.push(`дом не понять, а нужен ${HOUSE_L[w.house]} ${dlt}`); }
+      else if (HOUSE_OK[w.house].includes(h.k)) hits.push(`${h.why} — ${HOUSE_K[h.k]}, подходит`);
+      else { const dlt = m ? -30 : -15; sc += dlt; hits.push(`${h.why} — ${HOUSE_K[h.k]}, а нужен ${HOUSE_L[w.house]}${m ? ' (обязательно)' : ''} ${dlt}`); }
     }
     const area = num(d.totalArea);
     if (w.areaMin && area && area < w.areaMin) { const dlt = -Math.min(18, Math.round((w.areaMin - area) / w.areaMin * 100 / 2)); sc += dlt; hits.push(`${area} м² меньше ${w.areaMin} ${dlt}`); }
@@ -656,6 +751,9 @@ other — другое важное о квартире (этаж, балкон,
     if (num(d.loggias)) f.лоджий = num(d.loggias);
     if (num(d.wcCombined)) f.санузлов_совмещённых = num(d.wcCombined);
     if (num(d.wcSeparate)) f.санузлов_раздельных = num(d.wcSeparate);
+    if (num(d.buildYear)) f.год_постройки = num(d.buildYear);
+    const hs = [MAT[d.houseMaterial], d.houseSeries ? 'серия ' + short(d.houseSeries, 40) : ''].filter(Boolean).join(', ');
+    if (hs) f.дом = hs;
     const amen = am.map((k) => AMEN[k]).filter(Boolean);
     if (amen.length) f.есть = amen;
     f.описание = short(o.about, 900);
@@ -755,7 +853,7 @@ other — другое важное о квартире (этаж, балкон,
       // свои объекты без точки — ищем по адресу; найденную точку запоминаем в пуле, чтобы не искать снова
       for (const o of list) if (o.lat == null && o.id > 0 && o.addr) { const f = (await photon(o.addr, null))[0]; if (f) { o.lat = f.ll[0]; o.lng = f.ll[1]; const s = src.get(o.id); if (s) { s.lat = o.lat; s.lng = o.lng; } } }
       tick('geo');
-      const plan = locPlan(places, stations);
+      const plan = locPlan(places, stations, reqText);
       for (const o of list) {
         const ll = o.lat != null && o.lng != null ? [+o.lat, +o.lng] : null;
         o._loc = { id: o.id, адрес: short(o.addr, 200), район: district(o) || 'не указан — определи по адресу' };
@@ -797,8 +895,10 @@ other — другое важное о квартире (этаж, балкон,
     const budget = +rg.budget || 0;
     if (st === 'flat' && budget) subject.бюджет = budget;
     if (st === 'flat' && wish) subject.пожелания = { бюджет: budgetUsed || 'не назван', комнатность: wish.rooms.length ? wish.rooms : 'не сказано', ремонт: { any: 'не сказано', cosmetic: 'хотя бы косметический', euro: 'евро или дизайнерский', design: 'дизайнерский' }[wish.repair],
-      нужно: wish.need.map((k) => NEED[k][1]), площадь_от: wish.areaMin || 'не сказано', ...(wish.other ? { другое: wish.other } : {}) };
-    if (st === 'comp' && who) subject.состав = { кто: who.who || 'не сказано', человек: who.people ?? 'не сказано', дети: who.kids ? (who.kidsN ? who.kidsN + ' реб.' : 'есть') : 'нет', животные: who.pets ? (who.petsWhat || 'есть') : 'нет' };
+      нужно: wish.need.map((k) => NEED[k][1]), площадь_от: wish.areaMin || 'не сказано', ...(wish.other ? { другое: wish.other } : {}),
+      ...(wish.budgetHard ? { бюджет_край: true } : {}), ...(wish.must.length ? { обязательно: wish.must.map((k) => k === 'house' ? 'дом' : NEED[k][1]) } : {}), ...(HOUSE_L[wish.house] ? { дом: HOUSE_L[wish.house] } : {}) };
+    if (st === 'comp' && who) subject.состав = { кто: who.who || 'не сказано', человек: who.people ?? 'не сказано', дети: who.kids ? (who.kidsN ? who.kidsN + ' реб.' : 'есть') : 'нет', животные: who.pets ? (who.petsWhat || 'есть') : 'нет',
+      ...(who.students ? { студенты: true } : {}), ...(who.family ? { семья: true } : {}), ...(who.pregnant ? { беременность: true } : {}), ...(who.gender ? { пол: { f: 'девушки/женщины', m: 'парни/мужчины', mixed: 'смешанный' }[who.gender] } : {}) };
     // Места: точка или улица — с тем, что нашлось на карте; район — сравнить с «район» квартиры; остальное — по описанию
     if (st === 'loc' && places) {
       const RL = { anchor: 'привязка', metro: 'привязка: любое метро', center: 'привязка: центр', complex: 'предпочтительный ЖК', nocomplex: 'клиент не рассматривает этот ЖК', district: 'предпочтительный район', exclude: 'не рассматривает район', other: 'не на карте — смотри описание' };
