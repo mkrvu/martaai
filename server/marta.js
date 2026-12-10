@@ -932,7 +932,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         const c = RINFO.get(id);
         if (c && Date.now() - c.at < 10 * 60e3) return send(res, 200, { info: c.info }, req), true;
         let info = '';
-        try { const j = await crmGet('/realtor-info/' + id); info = String((j && j.info) || '').slice(0, 4000); } catch (e) { info = ''; }
+        try { const j = await crmGet('/realtor-info/' + id); info = String((j && j.info) || '').slice(0, 4000); } catch (e) { return send(res, 200, { info: '', error: 'CRM не ответила' }, req), true; }   // ошибку не запоминаем
         RINFO.set(id, { at: Date.now(), info }); if (RINFO.size > 2000) RINFO.delete(RINFO.keys().next().value);
         return send(res, 200, { info }, req), true;
       }
