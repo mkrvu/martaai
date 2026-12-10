@@ -157,7 +157,8 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
   // ---------- новизна: сколько суток назад размещено объявление ----------
   // Кейби и наши объекты: 100% первые сутки, дальше −20% в сутки, не ниже 20%.
   // Собственники (Авито, ЦИАН, Яндекс, Юла): 100 / 70 / 45 / 30, с 5-х суток 20%.
-  // В общий процент идёт четвёртой частью; отбор квартир по совпадению от новизны не зависит
+  // В общий процент идёт с весом FRESH_W; отбор квартир по совпадению от новизны не зависит
+  const FRESH_W = 0.5;   // вес новизны в общем проценте — вдвое меньше остальных: старое объявление теряет не больше ~11 пунктов
   const FRESH_OWN = [100, 80, 60, 40, 20], FRESH_SOBY = [100, 70, 45, 30, 20];
   function freshOf(f, now = Date.now()) {
     const t = Date.parse((f && (f.created || f.updated)) || 0); if (!t) return null;
@@ -165,7 +166,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     return { pct: tbl[Math.min(d, tbl.length - 1)], d };
   }
   const freshWhy = (d) => 'размещено ' + (d === 0 ? 'меньше суток назад' : d === 1 ? 'вчера' : d + ' ' + (d % 10 === 1 && d % 100 !== 11 ? 'день' : d % 10 >= 2 && d % 10 <= 4 && (d % 100 < 10 || d % 100 >= 20) ? 'дня' : 'дней') + ' назад');
-  // подборка для телефона: новизна считается на момент показа, общий процент — среднее четырёх
+  // подборка для телефона: новизна считается на момент показа, общий процент — взвешенное среднее четырёх
   function withFresh(pk) {
     if (!pk || !pk.res || !pk.res.ok || !Array.isArray(pk.res.items)) return pk;
     const by = new Map(crm.objects.map((o) => [o.id, o])), now = Date.now();
@@ -173,7 +174,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
       const o = by.get(x.id), fr = freshOf(o ? { src: o.src || 'crm', created: o.created, updated: o.updated } : x.flat, now); if (!fr) return x;
       const p = x.parts || {}, three = ['loc', 'comp', 'flat'].every((k) => typeof p[k] === 'number');
       return { ...x, parts: x.parts ? { ...p, fresh: fr.pct } : null, fresh: fr.pct, whys: { ...(x.whys || {}), fresh: freshWhy(fr.d) },
-        score: three ? Math.round((p.loc + p.comp + p.flat + fr.pct) / 4) : x.score };
+        score: three ? Math.round((p.loc + p.comp + p.flat + FRESH_W * fr.pct) / (3 + FRESH_W)) : x.score };
     });
     return { ...pk, res: { ...pk.res, items } };
   }
