@@ -1911,15 +1911,24 @@ document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'){
  const dropVK=()=>{if(!useVK)return;useVK=false;try{VK.overlaysContent=false;localStorage.setItem('marta-kbm','vv')}catch(e){}setTimeout(fit,60);setTimeout(fit,400)};
  if(useVK){VK.overlaysContent=true;
   VK.addEventListener('geometrychange',e=>{if(!useVK)return;const h=e.target.boundingRect.height;if(h>0){vkSeen=true;clearTimeout(vkT)}setPad(h)})}
+ /* iOS иногда отдаёт неточную высоту (панель ^ v ✓ над клавиатурой, событие не пришло) — после поджатия меряем,
+    где на самом деле низ поля ввода, и докручиваем: поправка corr запоминается до перезагрузки */
+ let corr=0,chkT=[];
+ const chk=()=>{if(useVK||!vv||!pad)return;if(performance.now()<until)return chkLater([until-performance.now()+60]);const i=$('#inp');if(!i||document.activeElement!==i)return;
+  const r=(i.closest('.inbar')||i).getBoundingClientRect(),err=Math.round(r.bottom-(vv.offsetTop+vv.height));
+  if(Math.abs(err)>3){corr=Math.max(-150,Math.min(250,corr+err));setPad(pad+err,true)}};
+ const chkLater=(ds)=>{chkT.forEach(clearTimeout);chkT=ds.map(d=>setTimeout(chk,d))};
  const fit=()=>{if(useVK||!vv)return;const off=vv.offsetTop;app.style.transform=off?`translateY(${off}px)`:'';
-  setPad(innerHeight-vv.height);
-  if(pad&&off>0&&document.scrollingElement)document.scrollingElement.scrollTop=0};
+  const h=innerHeight-vv.height;setPad(h>=60?h+corr:h);
+  if(pad&&off>0&&document.scrollingElement)document.scrollingElement.scrollTop=0;
+  if(pad)chkLater([450,900])};
  if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit)}
  document.addEventListener('focusin',e=>{if(FINE.matches||!e.target.matches||!e.target.matches(ED))return;
   if(useVK){if(!vkSeen&&!pad){clearTimeout(vkT);vkT=setTimeout(()=>{if(!pad&&document.activeElement&&document.activeElement.matches(ED))dropVK()},700)}return}
-  const k=+localStorage.getItem('marta-kbh')||0;if(!pad&&k&&k<innerHeight*.7)setPad(k)});
+  const k=+localStorage.getItem('marta-kbh')||0;if(!pad&&k&&k<innerHeight*.7)setPad(k);
+  chkLater([500,1000,1700])});
  document.addEventListener('focusout',e=>{clearTimeout(vkT);if(FINE.matches||useVK)return;const r=e.relatedTarget;if(r&&r.matches&&r.matches(ED))return;
-  setPad(0)});
+  chkT.forEach(clearTimeout);setPad(0)});
  fit()})();
 {const kbT=e=>{const t=e.target;if(!FINE.matches&&t&&t.matches&&t.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable]'))document.documentElement.classList.toggle('kb',e.type==='focusin')};document.addEventListener('focusin',kbT);document.addEventListener('focusout',kbT)}
 document.addEventListener('focusin',()=>setTimeout(()=>{if(!window.visualViewport)window.scrollTo(0,0)},50));
