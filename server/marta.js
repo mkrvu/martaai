@@ -290,6 +290,9 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     if (wmBusy) return; wmBusy = true;
     (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); } catch (e) { console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
   }
+  // после смены версии очистки (OUT_V) уже проверенные квартиры пересчитываем сразу, а не когда их снова предложат:
+  // иначе в итогах долго висят старые отказы
+  setTimeout(() => { try { wmPrefetch(crm.objects.filter((o) => { const r = wmOf(o) && wmRes(o.id); return r && (r.v !== wm.WM_V || r.ov !== wm.OUT_V); }).map((o) => o.id)); } catch (e) { console.error('водяной знак: пересчёт', e.message); } }, 60000).unref();
 
   // ---------- бот «Антизнак»: риелтор присылает квартиру или фото клиента — получает фото без водяных знаков ----------
   // Чат только внутри Марты. db.wmb[uid] — последние 40 запросов: { id, at, k: 'flat'|'photo', fid, chat, title, st, files, n, why }
