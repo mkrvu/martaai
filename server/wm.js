@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 8;                                           // версия очищенных копий (8: ЦИАН — и мелкий второй знак, 7: ЦИАН по образцу логотипа, 6: Авито по паре фото) — пересчитываются
+const OUT_V = 9;                                           // версия очищенных копий (8: ЦИАН — и мелкий второй знак, 7: ЦИАН по образцу логотипа, 6: Авито по паре фото) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 // ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
@@ -634,7 +634,8 @@ function cleanPhotos(bufs, platform, dir, key) {
       if (!f) return { buf: null, why: 'знак площадки не найден' };
       const ok = (o, rr) => rr < RESID_MAX;   // контура знака не осталось
       let out = remove(im, f.mask, f.alpha, f.P, f.edge), r = fitScore(out, f.alpha), how = f.how;
-      if (!ok(out, r) && f.alt) { const o2 = remove(im, f.mask, f.alt.alpha, f.alt.P, f.edge), r2 = fitScore(o2, f.alt.alpha); if (ok(o2, r2) || r2 < r) { out = o2; r = r2; how += '-alt'; } }
+      // запасную модель проверяем и по основной: по своей (смазанной) она не видела ясно оставшийся знак
+      if (!ok(out, r) && f.alt) { const o2 = remove(im, f.mask, f.alt.alpha, f.alt.P, f.edge), r2 = Math.max(fitScore(o2, f.alt.alpha), fitScore(o2, f.alpha)); if (ok(o2, r2) || r2 < r) { out = o2; r = r2; how += '-alt'; } }
       if (!ok(out, r)) return { buf: null, why: 'после очистки остался след знака', resid: +r.toFixed(2) };   // клиенту нельзя
       return { buf: encodeImg(out), how, resid: +r.toFixed(2) };
     } catch (e) { return { buf: null, why: e.message }; }
