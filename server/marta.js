@@ -280,19 +280,19 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
         list: done.filter(([, r]) => !since || r.at >= since).sort((x, y) => y[1].at - x[1].at).slice(0, since ? 300 : 15).map(([o, r]) => ({ id: o.id, at: r.at, v: r.v, ov: r.ov,
           photos: r.files.map((f, i) => ({ orig: photoUrl(b, f) + '&w=1', clean: r.ok[i] === 1 ? photoUrl(b, 'w-' + f) : null, why: r.ok[i] === 1 ? '' : r.ok[i], resid: r.rs ? r.rs[i] : null, how: r.hw ? r.hw[i] : '' })) })) };
     }
-    send(res, 200, { at: now, wmV: wm.WM_V, outV: wm.OUT_V, plats }, req);
+    send(res, 200, { at: now, wmV: wm.WM_V, outV: wm.OUT_V, diag: { ...WM_DIAG, busy: wmBusy, queued: WMQ.length }, plats }, req);
   }
   // фоном, по одной квартире: очистка — секунды процессора на квартиру
-  const WMQ = []; let wmBusy = false;
+  const WMQ = []; let wmBusy = false; const WM_DIAG = { up: Date.now(), done: 0, err: null, requeued: null };
   function wmPrefetch(ids) {
     const by = new Map(crm.objects.map((o) => [o.id, o]));
     for (const id of ids) { const o = by.get(id); if (wmOf(o) && (o.photos || []).length && !WMQ.includes(id) && !wmFresh(o, wmRes(id))) WMQ.push(id); }
     if (wmBusy) return; wmBusy = true;
-    (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); } catch (e) { console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
+    (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); WM_DIAG.done++; } catch (e) { WM_DIAG.err = { at: Date.now(), id: o.id, msg: String(e.message).slice(0, 200) }; console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
   }
   // после смены версии очистки (OUT_V) уже проверенные квартиры пересчитываем сразу, а не когда их снова предложат:
   // иначе в итогах долго висят старые отказы
-  setTimeout(() => { try { wmPrefetch(crm.objects.filter((o) => { const r = wmOf(o) && wmRes(o.id); return r && (r.v !== wm.WM_V || r.ov !== wm.OUT_V); }).map((o) => o.id)); } catch (e) { console.error('водяной знак: пересчёт', e.message); } }, 60000).unref();
+  setTimeout(() => { try { const ids = crm.objects.filter((o) => { const r = wmOf(o) && wmRes(o.id); return r && (r.v !== wm.WM_V || r.ov !== wm.OUT_V); }).map((o) => o.id); WM_DIAG.requeued = ids.length; wmPrefetch(ids); } catch (e) { console.error('водяной знак: пересчёт', e.message); } }, 60000).unref();
 
   // ---------- бот «Антизнак»: риелтор присылает квартиру или фото клиента — получает фото без водяных знаков ----------
   // Чат только внутри Марты. db.wmb[uid] — последние 40 запросов: { id, at, k: 'flat'|'photo', fid, chat, title, st, files, n, why }
