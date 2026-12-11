@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 7;                                           // версия очищенных копий (7: ЦИАН — каждое фото по образцу логотипа, 6: Авито по паре фото) — пересчитываются
+const OUT_V = 8;                                           // версия очищенных копий (8: ЦИАН — и мелкий второй знак, 7: ЦИАН по образцу логотипа, 6: Авито по паре фото) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 // ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
@@ -411,7 +411,7 @@ function ncc(R, rw, x, y, t, tw, th, tn) {
   return vr > 1e-6 ? s / Math.sqrt(vr) / tn : 0;
 }
 const zeroMean = (t) => { let m = 0; for (const v of t) m += v; m /= t.length; let n = 0; const o = new Float32Array(t.length); for (let i = 0; i < t.length; i++) { o[i] = t[i] - m; n += o[i] * o[i]; } return { t: o, n: Math.sqrt(n) || 1 }; };
-const CIAN_SC = []; for (let k = 0.78; k <= 1.18; k += 0.04) CIAN_SC.push(+k.toFixed(2));
+const CIAN_SC = []; for (let k = 0.5; k <= 1.3; k += 0.04) CIAN_SC.push(+k.toFixed(2));
 // где логотип на фото: { ncc, sc, x, y } — левый верхний угол образца в точках фото и масштаб; excl — уже найденные места
 function cianLocate(G, w, h, C, excl = []) {
   const x0 = Math.floor(w * 0.35), y0 = Math.floor(h * 0.5), rw = w - x0, rh = h - y0;
@@ -427,7 +427,10 @@ function cianLocate(G, w, h, C, excl = []) {
     for (let y = 0; y + th <= qh; y++) for (let x = 0; x + tw <= qw; x++) { const v = ncc(Q, qw, x, y, t, tw, th, n); if (v > 0.1) cand.push({ v, sc, x: x * 4, y: y * 4 }); }
   }
   cand.sort((a, b) => b.v - a.v);
-  const top = []; for (const c of cand) { if (top.every((o) => Math.abs(o.x - c.x) > 8 || Math.abs(o.y - c.y) > 8 || Math.abs(o.sc - c.sc) > 0.06)) top.push(c); if (top.length >= 6) break; }
+  // лучшие места отдельно для обычного размера и для мелкого (второй, старый знак на перезалитых фото):
+  // иначе мелкие ложные совпадения вытесняют настоящее место
+  const top = [], pick = (ok, k) => { let n = 0; for (const c of cand) { if (!ok(c.sc) || !top.every((o) => Math.abs(o.x - c.x) > 8 || Math.abs(o.y - c.y) > 8 || Math.abs(o.sc - c.sc) > 0.06)) continue; top.push(c); if (++n >= k) break; } };
+  pick((sc) => sc >= 0.78, 6); pick((sc) => sc < 0.78, 4);
   let best = null; const tcache = new Map();
   const tpl = (sc) => { if (!tcache.has(sc)) tcache.set(sc, zeroMean(resizeArea(C.t, C.tw, C.th, Math.round(C.tw * sc), Math.round(C.th * sc), 1))); return tcache.get(sc); };
   const tryAt = (sc, x, y) => { const tw = Math.round(C.tw * sc), th = Math.round(C.th * sc); if (x < 0 || y < 0 || x + tw > rw || y + th > rh || near(x + x0, y + y0, 5)) return;
