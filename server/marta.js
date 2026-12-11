@@ -288,7 +288,7 @@ module.exports = function setupMarta({ db, save, DATA_DIR, OPENAI_API, TG_API, t
     const by = new Map(crm.objects.map((o) => [o.id, o]));
     for (const id of ids) { const o = by.get(id); if (wmOf(o) && (o.photos || []).length && !WMQ.includes(id) && !wmFresh(o, wmRes(id))) WMQ.push(id); }
     if (wmBusy) return; wmBusy = true;
-    (async () => { while (WMQ.length) { const o = crm.objects.find((x) => x.id === WMQ.shift()); if (o) try { await wmClean(o); WM_DIAG.done++; } catch (e) { WM_DIAG.err = { at: Date.now(), id: o.id, msg: String(e.message).slice(0, 200) }; console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
+    (async () => { while (WMQ.length) { const id = WMQ.shift(), o = crm.objects.find((x) => x.id === id); if (o) try { await wmClean(o); WM_DIAG.done++; } catch (e) { WM_DIAG.err = { at: Date.now(), id: o.id, msg: String(e.message).slice(0, 200) }; console.error('водяной знак:', e.message); } } })().finally(() => { wmBusy = false; });
   }
   // после смены версии очистки (OUT_V) уже проверенные квартиры пересчитываем сразу, а не когда их снова предложат:
   // иначе в итогах долго висят старые отказы
