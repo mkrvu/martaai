@@ -15,7 +15,7 @@ const EDGE_THR = +process.env.WM_EDGE_THR || 0.22;
 const MAX_MASK_SHARE = 0.20;                               // «знак» больше 20% кадра — совпадение сюжета, не знак
 const MIN_ALPHA_P90 = 0.08;                                // в эталоне была медиана ≥ 0.04: тонкие буквы она отсеивала
 const OUT_SIDE = 2560, OUT_Q = 93;                         // как у Telegram для фото: больше он всё равно ужмёт; качество — без заметного пережатия
-const OUT_V = 9;                                           // версия очищенных копий (8: ЦИАН — и мелкий второй знак, 7: ЦИАН по образцу логотипа, 6: Авито по паре фото) — пересчитываются
+const OUT_V = 10;                                           // версия очищенных копий (10: Авито — цвет под плотной частью знака от соседей, 9: Авито — запасная модель проверяется и по основной, 8: ЦИАН — и мелкий второй знак, 7: ЦИАН по образцу логотипа, 6: Авито по паре фото) — пересчитываются
 
 // ---------- картинки: RGB по 3 байта ----------
 // ЦИАН и часть площадок отдают фото в WebP (иногда PNG). WebP читает libwebp (WebAssembly, vendor/webp) —
@@ -612,6 +612,22 @@ function remove(img, mask, alpha, P, edge = 25) {
     const b = bbox(bad, w, h, 48), cw = b.x1 - b.x0, ch = b.y1 - b.y0, crop = cropF(res, b), mc = cropM(bad, w, b);
     inpaint(crop, cw, ch, mc, 5);
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (mc[y * cw + x]) for (let c = 0; c < 3; c++) med[((y + b.y0) * w + x + b.x0) * 3 + c] = Math.max(0, Math.min(255, Math.round(crop[(y * cw + x) * 3 + c])));
+  }
+  // цвет под знаком вычитанием не восстановить: на тёмном и цветном фоне деление на (1 − a) раздувает цветовой шум
+  // JPEG в оранжевые пятна (там, где знак плотный, a > 0.4; ниже — свой цвет фото точнее, синтетика A–C). Яркость оставляем вычтенную (в ней текстура), цвет дорисовываем от соседей вокруг знака
+  {
+    let cm = new Uint8Array(w * h); for (let i = 0; i < cm.length; i++) if (mask[i] && alpha[i] > 0.4) cm[i] = 255;
+    cm = dilate(cm, w, h, rect3);
+    const b = bbox(cm, w, h, 8);
+    if (b) {
+      const cw = b.x1 - b.x0, ch = b.y1 - b.y0, c3 = new Float32Array(cw * ch * 3), mc = cropM(cm, w, b);
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const j = ((y + b.y0) * w + x + b.x0) * 3, k = (y * cw + x) * 3, r = med[j], g = med[j + 1], bl = med[j + 2];
+        c3[k] = -0.169 * r - 0.331 * g + 0.5 * bl; c3[k + 1] = 0.5 * r - 0.419 * g - 0.081 * bl; }
+      inpaint(c3, cw, ch, mc, 5);
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { if (!mc[y * cw + x]) continue; const j = ((y + b.y0) * w + x + b.x0) * 3, k = (y * cw + x) * 3;
+        const Y = 0.299 * med[j] + 0.587 * med[j + 1] + 0.114 * med[j + 2], cb = c3[k], cr = c3[k + 1];
+        med[j] = Math.max(0, Math.min(255, Math.round(Y + 1.402 * cr))); med[j + 1] = Math.max(0, Math.min(255, Math.round(Y - 0.344 * cb - 0.714 * cr))); med[j + 2] = Math.max(0, Math.min(255, Math.round(Y + 1.772 * cb))); }
+    }
   }
   return res;
 }
