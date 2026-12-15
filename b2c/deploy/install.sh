@@ -51,9 +51,7 @@ if ! has OPENAI_KEY && [ -f /var/lib/marta/db.json ]; then
   K=$(node -e "try{const d=require('/var/lib/marta/db.json');process.stdout.write(((d.settings||{}).marta||{}).openaiKey||'')}catch(e){}")
   if [ -n "$K" ]; then setv OPENAI_KEY "$K"; echo "Ключ OpenAI взят у Марты для риелторов"; fi
 fi
-if ! has OFFER_URL; then setv OFFER_URL "$DOCS/offer.md"; fi
-if ! has POLICY_URL; then setv POLICY_URL "$DOCS/privacy.md"; fi
-if ! has CONSENT_URL; then setv CONSENT_URL "$DOCS/consent.md"; fi
+# ссылки на документы (Telegraph) задаёт src/config.js; переопределить можно переменными OFFER_URL, POLICY_URL, CONSENT_URL
 setv DB_PATH "$DATA/marta.db"
 if ! has ADS_TOKEN; then echo "Внимание: нет ADS_USER / ADS_TOKEN — объявления не будут собираться. Добавьте: ... | ADS_USER='…' ADS_TOKEN='…' bash"; fi
 if ! has OPENAI_KEY; then echo "Внимание: нет OPENAI_KEY — подбор не будет работать. Добавьте: ... | OPENAI_KEY='sk-…' bash"; fi

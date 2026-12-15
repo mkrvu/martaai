@@ -11,6 +11,8 @@ if (fs.existsSync(envFile)) {
   }
 }
 const E = process.env;
+// Документы опубликованы в Telegraph; старые ссылки на GitHub из первой установки заменяем на них
+const doc = (v, d) => (!v || /github\.com\/mkrvu\/martaai\//.test(v) ? d : v);
 const int = (v, d) => (Number.isFinite(+v) && v !== '' && v != null ? +v : d);
 
 module.exports = {
@@ -38,9 +40,9 @@ module.exports = {
   DB_PATH: E.DB_PATH || path.join(__dirname, '..', 'data', 'marta.db'),
 
   // Документы (ссылки на опубликованные оферту, политику и согласие)
-  OFFER_URL: E.OFFER_URL || '',
-  POLICY_URL: E.POLICY_URL || '',
-  CONSENT_URL: E.CONSENT_URL || '',
+  OFFER_URL: doc(E.OFFER_URL, 'https://telegra.ph/Publichnaya-oferta-na-okazanie-uslug-servisa-Marta-12-15'),
+  POLICY_URL: doc(E.POLICY_URL, 'https://telegra.ph/Politika-obrabotki-personalnyh-dannyh-servisa-Marta-12-15'),
+  CONSENT_URL: doc(E.CONSENT_URL, 'https://telegra.ph/Soglasie-na-obrabotku-personalnyh-dannyh-12-15-29'),
 
   // Тарифы в Telegram Stars
   PLANS: [
