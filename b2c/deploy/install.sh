@@ -77,6 +77,7 @@ Restart=always
 RestartSec=5
 NoNewPrivileges=true
 ProtectSystem=strict
+PrivateTmp=true
 ReadWritePaths=$DATA
 [Install]
 WantedBy=multi-user.target

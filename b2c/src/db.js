@@ -10,6 +10,7 @@ function open(file) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
+    PRAGMA temp_store = MEMORY;
     CREATE TABLE IF NOT EXISTS listings (
       n INTEGER PRIMARY KEY AUTOINCREMENT,
       ext_id TEXT UNIQUE NOT NULL, src TEXT, url TEXT, city TEXT, city_key TEXT, title TEXT, price INTEGER, addr TEXT, metro TEXT, district TEXT,
@@ -39,7 +40,8 @@ function open(file) {
     run: (sql, ...a) => q(sql).run(...a),
     meta: (k) => { const r = q('SELECT val FROM meta WHERE key=?').get(k); return r ? r.val : null; },
     setMeta: (k, v) => q('INSERT INTO meta(key, val) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET val=excluded.val').run(k, String(v)),
-    tx(fn) { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } },
+    // если SQLite сам откатил транзакцию (ошибка диска и т. п.), ROLLBACK не нужен — пробрасываем исходную ошибку
+    tx(fn) { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { if (db.isTransaction) { try { db.exec('ROLLBACK'); } catch (e2) { /* уже откатилась */ } } throw e; } },
   };
 }
 module.exports = { open };
