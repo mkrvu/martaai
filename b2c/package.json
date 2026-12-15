@@ -1,0 +1,12 @@
+{
+  "name": "marta-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Марта: Telegram-бот подбора квартир в аренду без комиссии, с процентом соответствия, подписка в Telegram Stars",
+  "main": "main.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning main.js",
+    "test": "node --disable-warning=ExperimentalWarning test/run.js && node podbor/test/run.js"
+  }
+}
