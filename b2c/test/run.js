@@ -73,8 +73,10 @@ const ad = (o = {}) => ({ id: o.id || '1', source_id: 1, nedvigimost_type_id: 2,
   const last = () => sentMsgs[sentMsgs.length - 1].text;
 
   await t('бот: старт и согласие', async () => {
-    await say('/start'); assert.ok(/Принимаю условия/.test(JSON.stringify(sentMsgs.at(-1).extra)));
-    await say('Москва 2к до 60000'); assert.ok(/примите условия/.test(last()));   // без согласия не ищем
+    await say('/start'); assert.ok(/Даю согласие на обработку/.test(JSON.stringify(sentMsgs.at(-1).extra)));
+    await say('Москва 2к до 60000'); assert.ok(/дайте согласие/.test(last()));   // без согласия не ищем
+    await bot.onUpdate({ update_id: 2, callback_query: { id: 'c0', from, data: 'consent' } }); assert.ok(/дайте согласие/.test(last()));   // оферта без согласия на ПД не принимается
+    await bot.onUpdate({ update_id: 2, callback_query: { id: 'c1', from, data: 'pd' } }); assert.ok(/принять условия оферты/.test(last()));
     await bot.onUpdate({ update_id: 2, callback_query: { id: 'c', from, data: 'consent' } }); assert.ok(/какую квартиру ищете/.test(last()));
   });
   await t('бот: нет бюджета — переспрашивает, потом ищет', async () => {

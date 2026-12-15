@@ -29,8 +29,8 @@ function createBot({ db, cfg, tg, ai, ads, cities, geo, makeEngine = createMarta
   // ---------- Пользователи ----------
   const userOf = (id) => db.get('SELECT * FROM users WHERE id = ?', id);
   function touch(from) {
-    db.run(`INSERT INTO users(id, username, first_name, created_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name`,
-      from.id, from.username || '', from.first_name || '', Date.now());
+    db.run(`INSERT INTO users(id, username, first_name, created_at, last_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET username=excluded.username, first_name=excluded.first_name, last_at=excluded.last_at`,
+      from.id, from.username || '', from.first_name || '', Date.now(), Date.now());
     return userOf(from.id);
   }
   const setU = (id, f) => { const k = Object.keys(f); db.run(`UPDATE users SET ${k.map((x) => x + ' = ?').join(', ')} WHERE id = ?`, ...k.map((x) => f[x]), id); };
@@ -50,7 +50,14 @@ function createBot({ db, cfg, tg, ai, ads, cities, geo, makeEngine = createMarta
 
 Чем подробнее запрос, тем точнее подбор.`;
   const docsRow = () => [cfg.OFFER_URL && { text: 'Оферта', url: cfg.OFFER_URL }, cfg.POLICY_URL && { text: 'Политика', url: cfg.POLICY_URL }, cfg.CONSENT_URL && { text: 'Согласие', url: cfg.CONSENT_URL }].filter(Boolean);
-  const consentKb = () => ({ inline_keyboard: [[{ text: 'Принимаю условия', callback_data: 'consent' }], ...(docsRow().length ? [docsRow()] : [])] });
+  // Согласие на обработку ПД — отдельным действием (152-ФЗ, с 1 сентября 2025), затем — акцепт оферты
+  const pdKb = () => ({ inline_keyboard: [[{ text: 'Даю согласие на обработку персональных данных', callback_data: 'pd' }],
+    [cfg.CONSENT_URL && { text: 'Текст согласия', url: cfg.CONSENT_URL }, cfg.POLICY_URL && { text: 'Политика', url: cfg.POLICY_URL }].filter(Boolean)].filter((r) => r.length) });
+  const consentKb = () => ({ inline_keyboard: [[{ text: 'Принимаю условия оферты', callback_data: 'consent' }], ...(cfg.OFFER_URL ? [[{ text: 'Оферта', url: cfg.OFFER_URL }]] : [])] });
+  function askConsent(u) {
+    if (!u.pd_at) return tg.msg(u.id, INTRO + '\n\nЧтобы начать, дайте согласие на обработку персональных данных: без него я не смогу принять ваш запрос.', { reply_markup: pdKb() });
+    return tg.msg(u.id, 'Спасибо! Осталось принять условия оферты: стоимость, порядок оплаты и возврата.', { reply_markup: consentKb() });
+  }
   const plansKb = () => ({ inline_keyboard: cfg.PLANS.map((p) => [{ text: `${p.title} · ${p.stars} ⭐`, callback_data: 'buy:' + p.id }]) });
   const HELP = `/new — новый запрос (прошлый заменю)
 /status — подписка и текущий запрос
@@ -177,6 +184,8 @@ function createBot({ db, cfg, tg, ai, ads, cities, geo, makeEngine = createMarta
 
   // Подписка закончилась — напомнить один раз
   async function expiries() {
+    const old = db.all('SELECT id FROM users WHERE coalesce(last_at, created_at) < ? AND paid_until < ?', Date.now() - 365 * 864e5, Date.now());
+    if (old.length) db.tx(() => { for (const { id } of old) { db.run('DELETE FROM sent WHERE user_id = ?', id); db.run('DELETE FROM searches WHERE user_id = ?', id); db.run('DELETE FROM users WHERE id = ?', id); } });
     const list = db.all('SELECT * FROM users WHERE paid_until > 0 AND paid_until < ? AND end_notified = 0', Date.now());
     for (const u of list) {
       setU(u.id, { end_notified: 1 });
@@ -253,9 +262,9 @@ ads-api: ${st.at ? dateRu(st.at) : 'ещё не было'}${st.error ? ' — о�
     if (!text) return tg.msg(u.id, 'Я понимаю только текст. Напишите запрос словами.');
     const [cmd0, ...args] = text.split(/\s+/), cmd = cmd0.startsWith('/') ? cmd0.split('@')[0].toLowerCase() : '';
     if (cmd && cfg.ADMIN_IDS.includes(u.id) && ['/stats', '/refund', '/grant', '/payments'].includes(cmd)) return admin(m, cmd, args);
-    if (cmd === '/start' || !u.consent_at) {
-      if (u.consent_at) return tg.msg(u.id, 'С возвращением!\n\n' + ASK);
-      return tg.msg(u.id, INTRO + '\n\nЧтобы начать, примите условия сервиса.', { reply_markup: consentKb() });
+    if (cmd === '/start' || !u.consent_at || !u.pd_at) {
+      if (u.consent_at && u.pd_at) return tg.msg(u.id, 'С возвращением!\n\n' + ASK);
+      return askConsent(u);
     }
     if (cmd === '/help') return tg.msg(u.id, HELP);
     if (cmd === '/terms') return tg.msg(u.id, 'Документы сервиса:', docsRow().length ? { reply_markup: { inline_keyboard: [docsRow()] } } : {});
@@ -281,7 +290,13 @@ ads-api: ${st.at ? dateRu(st.at) : 'ещё не было'}${st.error ? ' — о�
     const uid = c.from.id, data = String(c.data || '');
     tg.call('answerCallbackQuery', { callback_query_id: c.id }).catch(() => {});
     const u = touch(c.from);
+    if (data === 'pd') {
+      if (!u.pd_at) setU(uid, { pd_at: Date.now() });
+      const v = userOf(uid);
+      return v.consent_at ? tg.msg(uid, 'Спасибо! ' + ASK) : askConsent(v);
+    }
     if (data === 'consent') {
+      if (!u.pd_at) return askConsent(u);
       if (!u.consent_at) setU(uid, { consent_at: Date.now() });
       return tg.msg(uid, 'Спасибо! ' + ASK);
     }

@@ -18,7 +18,7 @@ module.exports = {
   BOT_TOKEN: E.BOT_TOKEN || '',
   TG_API: (E.TG_API || 'https://api.telegram.org').replace(/\/+$/, ''),
   ADMIN_IDS: String(E.ADMIN_IDS || '').split(/[,\s]+/).filter(Boolean).map(Number),
-  SUPPORT: E.SUPPORT || '',                      // контакт поддержки: @username или email
+  SUPPORT: E.SUPPORT || 'adresaan@mail.ru',                      // контакт поддержки: @username или email
 
   // OpenAI: через туннель на ho.ge
   OPENAI_KEY: E.OPENAI_KEY || '',

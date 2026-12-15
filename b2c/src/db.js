@@ -32,6 +32,8 @@ function open(file) {
     CREATE TABLE IF NOT EXISTS cities (name TEXT PRIMARY KEY, lat REAL, lng REAL, radius INTEGER, stations TEXT, updated INTEGER);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, val TEXT);
   `);
+  // новые колонки для баз, созданных раньше
+  for (const [t, c] of [['users', 'pd_at INTEGER'], ['users', 'last_at INTEGER']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* уже есть */ } }
   const q = (sql) => db.prepare(sql);
   return {
     db,
