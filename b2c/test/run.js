@@ -33,6 +33,10 @@ const ad = (o = {}) => ({ id: o.id || '1', source_id: 1, nedvigimost_type_id: 2,
   await t('город из адреса, если поля city нет', () => {
     assert.equal(cityOf({ address: 'Республика Татарстан, Казань, ул. Баумана, 1' }), 'Казань');
     assert.equal(cityOf({ address: 'Московская область, г. Химки, ул. Ленина, 2' }), 'Химки');
+    assert.equal(cityOf({ city: 'Московская область, Москва' }), 'Москва');
+    assert.equal(cityOf({ city: 'Ленинградская область, Санкт-Петербург' }), 'Санкт-Петербург');
+    assert.equal(cityOf({ city: 'Ханты-Мансийский автономный округ, Сургут' }), 'Сургут');
+    assert.equal(cityOf({ city: 'Казань' }), 'Казань');
   });
   await t('промпты для любого города: без меток и казанских районов', () => {
     const m = forCity({ name: 'Москва', in: 'в Москве', districts: ['Тверской'] });

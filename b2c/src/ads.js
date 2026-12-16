@@ -17,8 +17,15 @@ const P = (a, ...keys) => { const p = a.params || {}; for (const k of keys) { co
 
 // Город: поле ads-api, иначе первая часть адреса, похожая на город
 const NOT_CITY = /(россия|область|край|республика|округ|район|р-н|ул\.|улица|проспект|пр-т|шоссе|переулок|бульвар|\d)/i;
+// ads-api пишет город вместе с регионом: «Московская область, Москва» → «Москва»
+const REGION = /(область|край|республика|округ|\bао\b|автономн)/i;
+function normCity(s) {
+  const parts = String(s || '').split(',').map((x) => x.replace(/^\s*(г\.|город)\s*/i, '').trim()).filter(Boolean);
+  const city = parts.filter((x) => !REGION.test(x));
+  return city.length ? city[city.length - 1] : '';
+}
 function cityOf(a) {
-  const c = String(a.city || a.city1 || '').replace(/^\s*(г\.|город)\s*/i, '').trim();
+  const c = normCity(a.city || a.city1);
   if (c) return c;
   const part = String(a.address || '').split(',').map((x) => x.replace(/^\s*(г\.|город)\s*/i, '').trim()).find((x) => x && !NOT_CITY.test(x));
   return part || '';
@@ -68,6 +75,16 @@ function toFlat(r) {
 
 function createAds({ db, cfg, log = console.log, onNew = async () => {} }) {
   let lastReq = 0, running = false;
+  // объявления, собранные до исправления разбора города: «Регион, Город» → «Город»
+  {
+    const rows = db.all("SELECT n, city FROM listings WHERE city LIKE '%,%'");
+    if (rows.length) {
+      const st = db.db.prepare('UPDATE listings SET city = ?, city_key = ? WHERE n = ?');
+      db.tx(() => { for (const r of rows) { const c = normCity(r.city); if (c) st.run(c, cityKey(c), r.n); } });
+      db.run('DELETE FROM cities');
+      log(`города исправлены у ${rows.length} объявлений`);
+    }
+  }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   async function get(method, params) {
     const wait = lastReq + GAP - Date.now(); if (wait > 0) await sleep(wait);
@@ -143,4 +160,4 @@ function createAds({ db, cfg, log = console.log, onNew = async () => {} }) {
   }
   return { sync, flatsOf, parse };
 }
-module.exports = { createAds, parse, toFlat, cityOf, cityKey, hasFee, SRC_NAME };
+module.exports = { createAds, parse, toFlat, cityOf, normCity, cityKey, hasFee, SRC_NAME };
